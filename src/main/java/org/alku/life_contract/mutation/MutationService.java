@@ -5,6 +5,7 @@ import net.minecraft.world.item.ItemStack;
 import org.alku.life_contract.ContractEvents;
 import org.alku.life_contract.Life_contract;
 import org.alku.life_contract.TeamInventory;
+import org.alku.life_contract.market.SublimationAccount;
 
 import java.util.UUID;
 
@@ -40,7 +41,7 @@ public final class MutationService {
 
         TeamInventory teamInventory = TeamInventory.getOrCreateServer(teamId(player));
         if (availableMp(player, teamInventory) < cost) {
-            return "MP不足，需要 " + cost + " 个升华（玩家背包与队伍背包合计）";
+            return "MP不足，需要 " + cost + " 个升华（个人账户与队伍背包合计）";
         }
         if (!consumeSublimation(player, teamInventory, cost)) {
             return "升华数量发生变化，请重试";
@@ -52,7 +53,7 @@ public final class MutationService {
     }
 
     private static int availableMp(ServerPlayer player, TeamInventory teamInventory) {
-        long total = countSublimation(player.getInventory().items)
+        long total = SublimationAccount.balance(player)
                 + countSublimation(teamInventory.getItems());
         return (int) Math.min(total, Integer.MAX_VALUE);
     }
@@ -68,10 +69,10 @@ public final class MutationService {
     }
 
     private static boolean consumeSublimation(ServerPlayer player, TeamInventory teamInventory, int amount) {
-        int remaining = consumeFromStacks(player.getInventory().items, amount);
-        if (remaining < amount) {
-            player.getInventory().setChanged();
-        }
+        int personal = (int) Math.min(amount, SublimationAccount.balance(player));
+        if (!SublimationAccount.spend(player, personal)) return false;
+        int remaining = amount - personal;
+        if (remaining == 0) return true;
 
         int beforeTeamInventory = remaining;
         remaining = consumeFromStacks(teamInventory.getItems(), remaining);

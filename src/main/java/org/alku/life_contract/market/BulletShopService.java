@@ -8,7 +8,6 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import org.alku.life_contract.ContractEvents;
-import org.alku.life_contract.Life_contract;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -228,13 +227,36 @@ public final class BulletShopService {
             return new PurchaseResult(false, Component.translatable("gui.life_contract.shop.inventory_full"));
         }
 
-        int balance = countSublimation(player);
+        long balance = SublimationAccount.balance(player);
         if (balance < totalPrice) {
             return new PurchaseResult(false, Component.translatable(
                     "gui.life_contract.shop.not_enough_detail", totalPrice, balance));
         }
 
-        consumeSublimation(player, totalPrice);
+        var ingredients = product.ingredients();
+        if (product.isCraft() && ingredients.isEmpty()) {
+            return new PurchaseResult(false, Component.translatable("gui.life_contract.shop.invalid_item"));
+        }
+        for (var entry : ingredients.entrySet()) {
+            int needed = entry.getValue() * count - ShopProduct.available(player, entry.getKey());
+            if (needed > 0) {
+                return new PurchaseResult(false, Component.translatable("gui.life_contract.shop.missing",
+                        entry.getKey().getDescription(), needed));
+            }
+        }
+        if (!SublimationAccount.spend(player, totalPrice)) {
+            return new PurchaseResult(false, Component.translatable("gui.life_contract.shop.not_enough", totalPrice));
+        }
+        ingredients.forEach((item, quantity) -> {
+            int remaining = quantity * count;
+            for (ItemStack stack : player.getInventory().items) {
+                if (!stack.is(item)) continue;
+                int used = Math.min(stack.getCount(), remaining);
+                stack.shrink(used);
+                remaining -= used;
+                if (remaining == 0) break;
+            }
+        });
         give(player, template, totalQuantity);
         return new PurchaseResult(true, Component.translatable("gui.life_contract.shop.purchased",
                 template.getHoverName(), totalQuantity, totalPrice));
@@ -254,34 +276,6 @@ public final class BulletShopService {
         String path = id.getPath().toLowerCase(Locale.ROOT);
         return path.contains("bullet") || path.contains("ammo") || path.contains("round")
                 || path.contains("cartridge") || path.contains("shell") || path.contains("shot");
-    }
-
-    /** 玩家背包里的升华总数（界面与兑换共用同一套口径）。 */
-    public static int countSublimation(ServerPlayer player) {
-        return countSublimation(player.getInventory().items);
-    }
-
-    /** 任意物品栏里的升华总数（队伍背包也用它）。 */
-    public static int countSublimation(Iterable<ItemStack> stacks) {
-        int count = 0;
-        for (ItemStack stack : stacks) {
-            if (stack.is(Life_contract.SUBLIMATION.get())) count += stack.getCount();
-        }
-        return count;
-    }
-
-    private static void consumeSublimation(ServerPlayer player, int amount) {
-        int remaining = amount;
-        for (ItemStack stack : player.getInventory().items) {
-            if (!stack.is(Life_contract.SUBLIMATION.get())) continue;
-            int consumed = Math.min(remaining, stack.getCount());
-            stack.shrink(consumed);
-            remaining -= consumed;
-            if (remaining == 0) break;
-        }
-        player.getInventory().setChanged();
-        // 立刻把背包同步给客户端，界面上的"升华余额"才能马上变
-        player.containerMenu.broadcastChanges();
     }
 
     /** 背包还能装下多少个该物品（空槽按整组算，已有同类堆叠按剩余空间算）。 */
@@ -311,6 +305,7 @@ public final class BulletShopService {
             remaining -= chunk;
         }
         player.getInventory().setChanged();
+        player.inventoryMenu.broadcastChanges();
         player.containerMenu.broadcastChanges();
     }
 }

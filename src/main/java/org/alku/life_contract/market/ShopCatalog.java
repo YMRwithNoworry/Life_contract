@@ -173,6 +173,12 @@ public final class ShopCatalog {
                 }
                 products.add(new ShopProduct("accessory." + definition.id(), ShopCategory.ACCESSORY, group,
                         new ItemStack(item), definition.price(), 1, "accessory"));
+                // 原无序配方受九宫格限制，保留实际配方中占用的升华格数。
+                int cost = Math.min(definition.recipeSublimation(), 9 - definition.recipeIngredients().size());
+                if (cost > 0 && !definition.recipeIngredients().isEmpty()) {
+                    products.add(new ShopProduct("craft." + definition.id(), ShopCategory.ACCESSORY, group,
+                            new ItemStack(item), cost, 1, "craft"));
+                }
             }
         }
 

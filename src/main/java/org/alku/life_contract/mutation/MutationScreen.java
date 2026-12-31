@@ -94,7 +94,7 @@ public final class MutationScreen extends AbstractContainerScreen<MutationMenu> 
             text.append("\n互斥：已选择“").append(node.conflict().title).append('”');
         }
         if (!locked && node.costForNext(level) >= 0) {
-            text.append("\nMP = 玩家背包与队伍背包中的升华总数");
+            text.append("\nMP = 个人账户与队伍背包中的升华总数");
         }
         return Component.literal(text.toString());
     }

@@ -3,8 +3,6 @@ package org.alku.life_contract.market;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.ItemStack;
-import org.alku.life_contract.Life_contract;
 
 /**
  * 升华的发放口。
@@ -25,7 +23,7 @@ public final class SublimationRewards {
     private SublimationRewards() {
     }
 
-    /** 给单个玩家发升华；背包放不下就掉在脚下，绝不凭空吞掉。 */
+    /** 直接计入个人升华余额。 */
     public static void award(ServerPlayer player, int amount) {
         award(player, amount, null);
     }
@@ -38,18 +36,7 @@ public final class SublimationRewards {
             return;
         }
 
-        int remaining = amount;
-        int max = Math.max(1, Life_contract.SUBLIMATION.get().getDefaultMaxStackSize());
-        while (remaining > 0) {
-            int chunk = Math.min(remaining, max);
-            ItemStack stack = new ItemStack(Life_contract.SUBLIMATION.get(), chunk);
-            if (!player.getInventory().add(stack)) {
-                player.drop(stack, false);
-            }
-            remaining -= chunk;
-        }
-        player.getInventory().setChanged();
-        player.containerMenu.broadcastChanges();
+        SublimationAccount.credit(player, amount);
 
         if (reasonKey != null) {
             player.sendSystemMessage(Component.translatable("gui.life_contract.shop.reward",

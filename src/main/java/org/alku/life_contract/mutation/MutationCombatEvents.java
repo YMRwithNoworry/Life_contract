@@ -66,6 +66,19 @@ public final class MutationCombatEvents {
  /** 供 /contract perf 查看标记节流表规模。 */
  public static String debugSummary(){return String.valueOf(MARK_AGGRO_LAST_TICK.size());}
 
- private static UUID resolveTeam(Entity entity){if(entity instanceof ServerPlayer p)return MutationService.teamId(p);if(entity instanceof Mob m){UUID owner=FollowerEvents.getOwnerUUID(m);if(owner!=null&&m.getServer()!=null){ServerPlayer p=m.getServer().getPlayerList().getPlayer(owner);if(p!=null)return MutationService.teamId(p);}if(m.getPersistentData().hasUUID(TEAM))return m.getPersistentData().getUUID(TEAM);ResourceLocation id=BuiltInRegistries.ENTITY_TYPE.getKey(m.getType());if(id!=null){ServerPlayer modOwner=ContractEvents.findPlayerForContractMod(m.getServer(),id.getNamespace());if(modOwner!=null)return MutationService.teamId(modOwner);}}return null;}
+ public static UUID resolveTeam(Entity entity) {
+  if (entity instanceof ServerPlayer player) return MutationService.teamId(player);
+  if (!(entity instanceof Mob mob)) return null;
+  UUID owner = FollowerEvents.getOwnerUUID(mob);
+  if (owner != null && mob.getServer() != null) {
+   ServerPlayer player = mob.getServer().getPlayerList().getPlayer(owner);
+   if (player != null) return MutationService.teamId(player);
+  }
+  if (mob.getPersistentData().hasUUID(TEAM)) return mob.getPersistentData().getUUID(TEAM);
+  ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
+  if (id == null) return null;
+  ServerPlayer modOwner = ContractEvents.findPlayerForContractMod(mob.getServer(), id.getNamespace());
+  return modOwner == null ? null : MutationService.teamId(modOwner);
+ }
  private static UUID teamOfMob(Mob m){UUID id=resolveTeam(m);return id==null?new UUID(0,0):id;}
 }

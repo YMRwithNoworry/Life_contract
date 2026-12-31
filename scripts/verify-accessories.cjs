@@ -46,6 +46,13 @@ for (const entry of catalog) {
   const recipe = "src/main/resources/data/life_contract/recipe/accessory_" + entry.id + ".json";
   if (!exists(recipe)) throw new Error(entry.id + ": 缺少配方");
   const recipeJson = JSON.parse(read(recipe));
+  const points = recipeJson.ingredients.filter(part => part.item === "life_contract:sublimation").length;
+  const materials = entry.recipe.ingredients.map(id => id.includes(":") ? id : "life_contract:" + id);
+  if (points !== Math.min(entry.recipe.sublimation, 9 - materials.length) ||
+      JSON.stringify(materials.sort()) !== JSON.stringify(recipeJson.ingredients.map(part => part.item)
+          .filter(id => id !== "life_contract:sublimation").sort())) {
+    throw new Error(entry.id + ": 商店合成消耗与原配方不一致");
+  }
   if (recipeJson.type !== "minecraft:crafting_shapeless") throw new Error(entry.id + ": 配方类型不对");
   if (recipeJson.result.id !== "life_contract:" + entry.id) throw new Error(entry.id + ": 配方产物不对");
   if (recipeJson.ingredients.length < 2 || recipeJson.ingredients.length > 9) {
@@ -106,7 +113,9 @@ for (const lang of ["zh_cn", "en_us"]) {
     throw new Error(lang + ": 装备规则文案必须说明需要 Curios 饰品栏");
   }
   for (const stale of Object.keys(json)) {
-    if (stale.startsWith("gui.life_contract.accessory.") || stale === "gui.life_contract.upgrade_hub.accessories") {
+    const usedByDetail = /^gui\.life_contract\.accessory\.(category\.|section\.|charge_|active_detail$|resonance_|rule$|detail\.)/.test(stale);
+    if ((stale.startsWith("gui.life_contract.accessory.") && !usedByDetail) ||
+        stale === "gui.life_contract.upgrade_hub.accessories") {
       throw new Error(lang + ": 残留了已废弃的自建饰品栏文案 " + stale);
     }
   }
@@ -150,7 +159,8 @@ if (hub.includes("AccessoryUIHolder")) {
   throw new Error("UpgradeHubUIHolder: 不应再引用自建饰品栏界面");
 }
 requireText(effects, "addOrUpdateTransientModifier", "属性加成");
-requireText(effects, "instance.removeModifier(modifierId(definition.category()))", "换装时移除旧加成");
+requireText(effects, "ResourceLocation modifierId = modifierId(key)", "按原饰品键定位旧加成");
+requireText(effects, "instance.removeModifier(modifierId)", "换装时移除旧加成");
 requireText(effects, "public static double damageReduction(Player player)", "受伤减免查询");
 requireText(effects, "public static double lifesteal(Player player)", "吸血查询");
 requireText(effects, "public static double sublimationBonus(Player player)", "升华加成查询");
@@ -181,14 +191,17 @@ const drops = read("src/main/java/org/alku/life_contract/items/SublimationDropHa
 requireText(drops, "AccessoryEffects.sublimationBonus(killer)", "升华掉落加成");
 const combat = read("src/main/java/org/alku/life_contract/accessory/AccessoryCombatEvents.java");
 requireText(combat, "AccessoryEffects.damageReduction(player)", "受伤减免钩子");
-requireText(combat, "AccessoryEffects.lifesteal(player)", "吸血钩子");
+requireText(combat, "AccessoryEffects.lifesteal(attacker)", "吸血钩子");
 
 // 8) 商店接线
 const shopService = read("src/main/java/org/alku/life_contract/market/BulletShopService.java");
-requireText(shopService, "AccessoryCatalog.of(template)", "商店识别饰品");
-const shopUi = read("src/main/java/org/alku/life_contract/client/SublimationShopUIHolder.java");
-requireText(shopUi, "AccessoryCatalog.byCategory(category)", "商店按类别列出饰品");
-requireText(shopUi, '"gui.life_contract.shop.section." + category.id()', "商店分区标题");
+const shopProduct = read("src/main/java/org/alku/life_contract/market/ShopProduct.java");
+const shopCatalog = read("src/main/java/org/alku/life_contract/market/ShopCatalog.java");
+requireText(shopProduct, "AccessoryCatalog.of(template)", "商店识别饰品");
+requireText(shopCatalog, "AccessoryCatalog.byCategory(category)", "商店按类别列出饰品");
+requireText(shopCatalog, '"gui.life_contract.shop.group.accessory." + category.id()', "商店分区标题");
+requireText(shopCatalog, 'new ShopProduct("craft." + definition.id()', "账户合成入口");
+requireText(shopService, "ShopProduct.available(player, entry.getKey())", "服务端检查合成材料");
 
 // 9) 可选依赖声明
 const toml = read("src/main/resources/META-INF/neoforge.mods.toml");

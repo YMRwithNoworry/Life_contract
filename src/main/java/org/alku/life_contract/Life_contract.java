@@ -106,7 +106,6 @@ public class Life_contract {
                         output.accept(CREATURE_EGG.get());
                         output.accept(SPORE_BOMB.get());
                         output.accept(MEAT_PASTE.get());
-                        output.accept(SUBLIMATION.get());
                         for (DeferredHolder<Item, Item> accessory : ACCESSORY_ITEMS.values()) {
                             output.accept(accessory.get());
                         }

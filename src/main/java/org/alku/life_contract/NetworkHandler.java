@@ -10,6 +10,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import org.alku.life_contract.follower.PacketSyncFollower;
+import org.alku.life_contract.market.SublimationAccount;
 import org.alku.life_contract.mutation.MutationPackets;
 import org.alku.life_contract.revive.PacketReviveTeammate;
 import org.alku.life_contract.revive.PacketSkipRevive;
@@ -36,6 +37,9 @@ public final class NetworkHandler {
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar payloads = event.registrar(PROTOCOL_VERSION);
+        payloads.playToClient(SublimationAccount.BalancePayload.TYPE, SublimationAccount.BalancePayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(
+                        () -> SublimationAccount.setBalance(context.player(), payload.amount())));
         payloads.playToClient(PacketSyncContract.TYPE, PacketSyncContract.STREAM_CODEC, PacketSyncContract::handle);
         payloads.playToServer(PacketOpenTeamInventory.TYPE, PacketOpenTeamInventory.STREAM_CODEC, PacketOpenTeamInventory::handle);
         payloads.playToClient(PacketSyncFollower.TYPE, PacketSyncFollower.STREAM_CODEC, PacketSyncFollower::handle);

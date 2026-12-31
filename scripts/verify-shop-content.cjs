@@ -116,11 +116,14 @@ requireText(ui, "gui.life_contract.shop.balance", "balance label");
 requireText(ui, "balanceLabel.setValue(balanceText(balance))", "balance refresh");
 requireText(ui, "for (ShopCategory category : ShopCategory.values())", "category tabs");
 requireText(ui, "updateTabLabels()", "tab highlight");
-requireText(ui, "new ShopIcon(product.template())", "item icon");
-requireText(ui, "class ShopIcon extends ItemSlot", "icon element");
-requireText(ui, "protected void onMouseDown(UIEvent event)", "icon must not be draggable");
+requireText(ui, "new ItemStackTexture(product.template()", "display-only item icon");
+forbidText(ui, "extends ItemSlot", "filtered icons must not register menu slots");
 requireText(ui, "event.button == 1 ? QUICK_BUNDLES : 1", "right click quick buy");
-requireText(ui, "countSublimation(player)", "client balance");
+requireText(ui, "SublimationAccount.balance(player)", "client balance");
+requireText(ui, "search.setTextResponder", "live search");
+requireText(ui, "product.price() > balance", "affordable filter");
+requireText(ui, "listScroller.addScrollViewChild(buildRow", "direct scroll children");
+requireText(ui, "height(ROW_HEIGHT).flexShrink(0)", "rows must not shrink");
 requireText(ui, "gui.life_contract.shop.need_more", "insufficient funds feedback in tooltip");
 requireText(service, "gui.life_contract.shop.not_enough_detail", "insufficient funds feedback in chat");
 requireText(ui, "ShopCatalog.descriptionKey(product.descriptionKey())", "description tooltip");
@@ -160,6 +163,16 @@ const groupKeys = [
 ];
 const uiKeys = [
     "gui.life_contract.shop.balance",
+    "gui.life_contract.shop.search",
+    "gui.life_contract.shop.affordable",
+    "gui.life_contract.shop.affordable_on",
+    "gui.life_contract.shop.no_results",
+    "gui.life_contract.shop.reason.transfer",
+    "gui.life_contract.shop.craft",
+    "gui.life_contract.shop.desc.craft",
+    "gui.life_contract.shop.cost",
+    "gui.life_contract.shop.enough",
+    "gui.life_contract.shop.missing",
     "gui.life_contract.shop.hint",
     "gui.life_contract.shop.empty",
     "gui.life_contract.shop.need_more",
@@ -213,6 +226,17 @@ requireText(events, "SublimationRewards.SURVIVAL_REWARD", "survival reward value
 requireText(border, "SublimationRewards.SHRINK_REWARD", "border shrink reward");
 requireText(worldEvents, "SublimationRewards.SPORE_SURGE_REWARD", "spore surge reward");
 requireText(rewards, "public static void award(ServerPlayer player, int amount, String reasonKey)", "award entry point");
-requireText(rewards, "player.drop(stack, false)", "overflow must drop, not vanish");
+const account = read("src/main/java/org/alku/life_contract/market/SublimationAccount.java");
+const mutation = read("src/main/java/org/alku/life_contract/mutation/MutationService.java");
+requireText(account, "Player.PERSISTED_NBT_TAG", "persist through respawn");
+requireText(account, "ItemEntityPickupEvent.Pre", "pickup before inventory insertion");
+requireText(account, "item.getTarget()", "respect private drops");
+requireText(network, "SublimationAccount.BalancePayload.STREAM_CODEC", "balance sync");
+requireText(rewards, "SublimationAccount.credit(player, amount)", "direct deposit");
+forbidText(rewards, "player.drop(", "rewards should not require inventory space");
+requireText(service, "SublimationAccount.spend(player, totalPrice)", "account purchase");
+requireText(mutation, "SublimationAccount.spend(player, personal)", "account upgrades");
+requireText(drops, "SublimationAccount.spend(victim, transfer)", "pvp debit");
+requireText(drops, "shareWithFaction(victim, mob, balance)", "faction transfer");
 
 console.log("Shop content verification passed (catalog + purchase + UI + economy).");

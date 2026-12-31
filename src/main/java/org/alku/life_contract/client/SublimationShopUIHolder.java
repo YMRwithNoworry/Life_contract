@@ -1,26 +1,25 @@
 package org.alku.life_contract.client;
 
 import com.lowdragmc.lowdraglib2.gui.factory.PlayerUIMenuType;
+import com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemSlot;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
-import org.alku.life_contract.Life_contract;
 import org.alku.life_contract.NetworkHandler;
 import org.alku.life_contract.accessory.AccessoryCatalog;
 import org.alku.life_contract.accessory.AccessoryDefinition;
@@ -29,10 +28,12 @@ import org.alku.life_contract.market.ShopCategory;
 import org.alku.life_contract.market.ShopFeedbackPayload;
 import org.alku.life_contract.market.ShopProduct;
 import org.alku.life_contract.market.ShopPurchasePayload;
+import org.alku.life_contract.market.SublimationAccount;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -58,7 +59,7 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
     /**
      * 界面铺满整个屏幕，所以这里只定义"固定高度的几条"，其余全部按百分比 / flexGrow 伸展：
      * <pre>
-     * 标题(9) → 分类标签(16) → 商品列表(flexGrow，吃掉剩余高度，可滚动) → 状态行(9) → 返回(18)
+     * 标题(9) → 分类标签(16) → 搜索筛选(18) → 商品列表(flexGrow，吃掉剩余高度，可滚动) → 状态行(9) → 返回(18)
      * </pre>
      * 列表区高度不再写死：屏幕有多高就显示多少行，超出的部分交给滚动条，不会被下边缘裁掉。
      */
@@ -78,7 +79,7 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
      * <p>
      * 必须给宽度：flex 行里没设宽度的文本元素会被压成极窄的一条，文字会竖着折行画到面板外面去。
      */
-    private static final int BALANCE_WIDTH = 110;
+    private static final int BALANCE_WIDTH = 158;
     /** 余额与可购买状态的刷新间隔（tick）。 */
     private static final int REFRESH_TICKS = 5;
     /** 右键一次买几份。 */
@@ -89,7 +90,7 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
     private static String feedbackText = "";
     private static boolean feedbackSuccess = true;
     private static int feedbackRevision;
-    private static int lastSeenFeedbackRevision = -1;
+    private int lastSeenFeedbackRevision = feedbackRevision;
 
     /** 由 {@code ShopFeedbackPayload} 的客户端处理器调用。 */
     public static void showFeedback(ShopFeedbackPayload payload) {
@@ -105,7 +106,12 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
     private ShopCategory selected = ShopCategory.SURVIVAL;
     private Label balanceLabel;
     private Label statusLabel;
-    private UIElement rowContainer;
+    private List<ShopProduct> products;
+    private TextField search;
+    private String query = "";
+    private boolean affordableOnly;
+    private long displayedBalance = -1;
+    private int inventoryRevision;
     private ScrollerView listScroller;
     private AccessoryDetailCard detailCard;
     private UIElement detailRoot;
@@ -133,10 +139,12 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
         panel.getLayout().flexDirection(FlexDirection.COLUMN);
         panel.addClass("panel_bg");
 
-        panel.addChildren(buildHeader(player), buildTabs(), buildListArea(), buildStatusLine(), buildBackButton());
+        products = player.level().isClientSide() ? ShopCatalog.productsFor(player) : List.of();
+        panel.addChildren(buildHeader(player), buildTabs(), buildFilters(), buildListArea(),
+                buildStatusLine(), buildBackButton());
         root.addChild(panel);
 
-        rebuildRows(player);
+        if (player.level().isClientSide()) rebuildRows(player);
 
         // 余额、可购买状态与服务端反馈都会变，按固定间隔刷新即可
         root.addEventListener(UIEvents.TICK, event -> refresh());
@@ -165,7 +173,7 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
         UiLayout.wrapText(title);
 
         // 余额给固定宽度且不折行：flex 行里"没宽度"的文本会被压成一条竖线
-        balanceLabel = new Label().setValue(balanceText(countSublimation(player)));
+        balanceLabel = new Label().setValue(balanceText(SublimationAccount.balance(player)));
         balanceLabel.getLayout().width(BALANCE_WIDTH);
 
         header.addChildren(title, balanceLabel);
@@ -188,18 +196,63 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
         return tabs;
     }
 
+    private UIElement buildFilters() {
+        UIElement bar = new UIElement();
+        bar.getLayout().widthPercent(100).height(18).flexShrink(0).gapAll(TAB_GAP)
+                .flexDirection(FlexDirection.ROW);
+        search = new TextField();
+        search.getLayout().flexGrow(1).minWidth(0).height(18);
+        search.textFieldStyle(style -> style.placeholder(Component.translatable("gui.life_contract.shop.search")));
+        search.setTextResponder(text -> {
+            String normalized = text.strip().toLowerCase(Locale.ROOT);
+            if (query.equals(normalized)) return;
+            query = normalized;
+            resetList();
+        });
+
+        Button clear = new Button().setText(Component.literal("×"));
+        clear.getLayout().width(18).height(18);
+        clear.setOnClick(event -> search.setText("", true));
+
+        Button filter = new Button().setText(filterText());
+        filter.getLayout().width(BUY_BUTTON_WIDTH).height(18);
+        filter.setOnClick(event -> {
+            affordableOnly = !affordableOnly;
+            filter.setText(filterText());
+            resetList();
+        });
+        bar.addChildren(search, clear, filter);
+        return bar;
+    }
+
+    private Component filterText() {
+        return Component.translatable(affordableOnly ? "gui.life_contract.shop.affordable_on"
+                : "gui.life_contract.shop.affordable").withStyle(affordableOnly ? ChatFormatting.GREEN : ChatFormatting.GRAY);
+    }
+
+    private void resetList() {
+        showList();
+        listScroller.verticalScroller.setNormalizedValue(0f, true);
+        rebuildRows(owner);
+    }
+
     /** 列表区：商品列表与饰品详情卡共用同一块空间，点详情卡的"关闭"再换回来。 */
     private UIElement buildListArea() {
         UIElement listArea = new UIElement();
         // 列表区是面板里唯一"会伸展"的一块：吃掉标题/标签/状态行/返回按钮之外的全部高度
-        listArea.getLayout().widthPercent(100).flexGrow(1).minHeight(0);
+        listArea.getLayout().widthPercent(100).flexGrow(1).flexBasis(0).minHeight(0);
         listArea.getLayout().flexDirection(FlexDirection.COLUMN);
 
         listScroller = UiLayout.verticalScroller();
-        listScroller.getLayout().widthPercent(100).flexGrow(1);
-        rowContainer = new UIElement();
-        rowContainer.getLayout().widthPercent(100).flexDirection(FlexDirection.COLUMN).gapAll(ROW_GAP);
-        listScroller.viewContainer(container -> container.addChild(rowContainer));
+        listScroller.getLayout().widthPercent(100).flexGrow(1).flexBasis(0);
+        listScroller.scrollerStyle(style -> style.adaptiveHeight(false)
+                .minScrollPixel(ROW_HEIGHT + ROW_GAP).maxScrollPixel(2 * ROW_HEIGHT + 2 * ROW_GAP));
+        listScroller.verticalContainer.getLayout().minHeight(0);
+        listScroller.viewPort.getLayout().minHeight(0).minWidth(0);
+        // ScrollerView 用直接子元素的底边计算滚动范围，商品行不能随视口压缩。
+        listScroller.viewContainer.getLayout().flexDirection(FlexDirection.COLUMN).gapAll(ROW_GAP);
+        listScroller.verticalScroller.getLayout().width(10).flexShrink(0);
+        listScroller.verticalScroller.scrollBar.getLayout().minHeight(10);
 
         detailCard = new AccessoryDetailCard(owner, this::showList);
         detailRoot = detailCard.element();
@@ -233,63 +286,78 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
     // ==================== 列表 ====================
 
     private void selectCategory(ShopCategory category) {
-        if (selected == category) {
-            return;
-        }
         selected = category;
-        showList();
-        rebuildRows(owner);
+        query = "";
+        search.setText("", false);
+        resetList();
     }
 
     private void rebuildRows(Player player) {
-        rowContainer.clearAllChildren();
+        listScroller.clearAllScrollViewChildren();
         rowBindings.clear();
 
-        int balance = countSublimation(player);
+        long balance = SublimationAccount.balance(player);
         String currentSection = null;
-        for (ShopProduct product : ShopCatalog.productsFor(player)) {
-            if (product.category() != selected) {
+        displayedBalance = balance;
+        inventoryRevision = player.getInventory().getTimesChanged();
+        for (ShopProduct product : products) {
+            if (!matchesSearch(product)) {
+                continue;
+            }
+            if (affordableOnly && (product.price() > balance || !product.hasMaterials(player))) {
                 continue;
             }
             if (product.sectionKey() != null && !product.sectionKey().equals(currentSection)) {
                 currentSection = product.sectionKey();
-                rowContainer.addChild(sectionHeader(currentSection));
+                listScroller.addScrollViewChild(sectionHeader(currentSection));
             }
-            rowContainer.addChild(buildRow(product, balance));
+            listScroller.addScrollViewChild(buildRow(product, balance));
         }
 
         if (rowBindings.isEmpty()) {
-            Label empty = new Label().setValue(Component.translatable("gui.life_contract.shop.empty")
+            Label empty = new Label().setValue(Component.translatable(
+                    query.isEmpty() && !affordableOnly ? "gui.life_contract.shop.empty" : "gui.life_contract.shop.no_results")
                     .withStyle(ChatFormatting.GRAY));
             empty.getLayout().widthPercent(100);
             UiLayout.wrapText(empty);
-            rowContainer.addChild(empty);
+            listScroller.addScrollViewChild(empty);
         }
 
         updateTabLabels();
     }
 
+    private boolean matchesSearch(ShopProduct product) {
+        if (query.isEmpty()) return product.category() == selected;
+        return product.displayName().toLowerCase(Locale.ROOT).contains(query)
+                || product.id().toLowerCase(Locale.ROOT).contains(query)
+                || BuiltInRegistries.ITEM.getKey(product.template().getItem()).toString().contains(query);
+    }
+
     private UIElement sectionHeader(String sectionKey) {
         Label header = new Label().setValue(Component.translatable(sectionKey).withStyle(ChatFormatting.GOLD));
-        header.getLayout().widthPercent(100);
+        header.getLayout().widthPercent(100).flexShrink(0);
         UiLayout.wrapText(header);
         return header;
     }
 
-    private UIElement buildRow(ShopProduct product, int balance) {
+    private UIElement buildRow(ShopProduct product, long balance) {
         UIElement row = new UIElement();
-        row.getLayout().widthPercent(100).height(ROW_HEIGHT);
+        row.getLayout().widthPercent(100).height(ROW_HEIGHT).flexShrink(0);
         row.getLayout().flexDirection(FlexDirection.ROW).gapAll(PANEL_GAP).alignItems(AlignItems.CENTER);
 
         Label name = new Label().setValue(nameText(product, balance));
-        name.getLayout().flexGrow(1);
+        name.getLayout().flexGrow(1).minWidth(0);
         UiLayout.wrapText(name);
 
         Button buy = new Button().setText(buyText(product, balance));
-        buy.getLayout().width(BUY_BUTTON_WIDTH).height(ROW_HEIGHT);
+        buy.getLayout().width(BUY_BUTTON_WIDTH).height(ROW_HEIGHT).flexShrink(0);
         buy.setOnClick(event -> requestPurchase(product, event.button == 1 ? QUICK_BUNDLES : 1));
 
-        row.addChildren(new ShopIcon(product.template()), name, buy);
+        // 搜索和筛选只发生在客户端，图标不能向容器菜单注册动态物品槽。
+        UIElement icon = new UIElement();
+        icon.getLayout().width(ICON_SIZE).height(ICON_SIZE).flexShrink(0);
+        icon.style(style -> style.backgroundTexture(new ItemStackTexture(product.template().copyWithCount(1))));
+        row.addChildren(icon, name, buy);
 
         // 悬停整行：用途说明 + 数量 + 价格 + 当前是否买得起
         row.addEventListener(UIEvents.HOVER_TOOLTIPS, event -> {
@@ -297,7 +365,7 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
                 return;
             }
             event.hoverTooltips = event.hoverTooltips.append(
-                    tooltip(product, countSublimation(owner)).toArray(new Component[0]));
+                    tooltip(product, SublimationAccount.balance(owner)).toArray(new Component[0]));
         });
 
         // 饰品：左键名字打开详情卡（保留原有"查看完整机制"的入口）
@@ -329,19 +397,27 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
 
     private void refresh() {
         Player player = owner;
-        if (player == null) {
+        if (!player.level().isClientSide()) {
             return;
         }
-        if (player.tickCount - lastRefreshTick < REFRESH_TICKS) {
+        if (player.tickCount - lastRefreshTick < REFRESH_TICKS && feedbackRevision == lastSeenFeedbackRevision) {
             return;
         }
         lastRefreshTick = player.tickCount;
 
-        int balance = countSublimation(player);
-        balanceLabel.setValue(balanceText(balance));
-        for (RowBinding binding : rowBindings) {
-            binding.name().setValue(nameText(binding.product(), balance));
-            binding.buy().setText(buyText(binding.product(), balance));
+        long balance = SublimationAccount.balance(player);
+        boolean materialsChanged = affordableOnly && inventoryRevision != player.getInventory().getTimesChanged();
+        if (balance != displayedBalance || materialsChanged) {
+            displayedBalance = balance;
+            balanceLabel.setValue(balanceText(balance));
+            if (affordableOnly) {
+                rebuildRows(player);
+            } else {
+                for (RowBinding binding : rowBindings) {
+                    binding.name().setValue(nameText(binding.product(), balance));
+                    binding.buy().setText(buyText(binding.product(), balance));
+                }
+            }
         }
 
         if (feedbackRevision != lastSeenFeedbackRevision) {
@@ -352,28 +428,32 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
 
     // ==================== 文案 ====================
 
-    private static Component balanceText(int balance) {
+    private static Component balanceText(long balance) {
         return Component.translatable("gui.life_contract.shop.balance", balance).withStyle(ChatFormatting.GOLD);
     }
 
-    private static Component nameText(ShopProduct product, int balance) {
+    private static Component nameText(ShopProduct product, long balance) {
         String color = balance >= product.price() ? "§f" : "§8";
         return Component.literal(color + product.displayName() + " §7×" + product.quantity());
     }
 
-    private static Component buyText(ShopProduct product, int balance) {
-        String color = balance >= product.price() ? "§e" : "§8";
-        return Component.literal(color + product.price() + " §7升华");
+    private static Component buyText(ShopProduct product, long balance) {
+        return Component.translatable(product.isCraft() ? "gui.life_contract.shop.craft" : "gui.life_contract.shop.cost",
+                product.price()).withStyle(balance >= product.price() ? ChatFormatting.YELLOW : ChatFormatting.DARK_GRAY);
     }
 
-    private static List<Component> tooltip(ShopProduct product, int balance) {
+    private static List<Component> tooltip(ShopProduct product, long balance) {
         List<Component> lines = new ArrayList<>();
         lines.add(Component.literal("§f" + product.displayName() + " §7×" + product.quantity()));
         lines.add(Component.translatable(ShopCatalog.descriptionKey(product.descriptionKey()))
                 .withStyle(ChatFormatting.GRAY));
-        lines.add(Component.literal("§7价格: §e" + product.price() + " §7升华"));
+        if (product.isCraft()) {
+            product.ingredients().forEach((item, amount) -> lines.add(Component.literal("  ")
+                    .append(item.getDescription()).append(" ×" + amount).withStyle(ChatFormatting.AQUA)));
+        }
+        lines.add(buyText(product, balance));
         lines.add(balance >= product.price()
-                ? Component.literal("§a可兑换")
+                ? Component.translatable("gui.life_contract.shop.enough").withStyle(ChatFormatting.GREEN)
                 : Component.translatable("gui.life_contract.shop.need_more", product.price() - balance)
                         .withStyle(ChatFormatting.RED));
         lines.add(Component.translatable("gui.life_contract.shop.tooltip_hint").withStyle(ChatFormatting.DARK_GRAY));
@@ -382,7 +462,7 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
 
     private void updateTabLabels() {
         for (Map.Entry<ShopCategory, Button> entry : tabButtons.entrySet()) {
-            boolean active = entry.getKey() == selected;
+            boolean active = query.isEmpty() && entry.getKey() == selected;
             entry.getValue().setText(Component.literal(
                     (active ? "§e§l" : "§7") + Component.translatable(entry.getKey().labelKey()).getString()));
         }
@@ -390,19 +470,6 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
 
     private static void requestPurchase(ShopProduct product, int bundles) {
         NetworkHandler.sendToServer(new ShopPurchasePayload(product.id(), bundles));
-    }
-
-    private static int countSublimation(Player player) {
-        if (player == null) {
-            return 0;
-        }
-        int count = 0;
-        for (ItemStack stack : player.getInventory().items) {
-            if (stack.is(Life_contract.SUBLIMATION.get())) {
-                count += stack.getCount();
-            }
-        }
-        return count;
     }
 
     // ==================== 工具 ====================
@@ -416,19 +483,5 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
     private static void show(UIElement element) {
         element.setVisible(true);
         element.setDisplay(TaffyDisplay.FLEX);
-    }
-
-    /** 只用来显示图标的物品槽：点它不会把商品"拖"出来。 */
-    private static final class ShopIcon extends ItemSlot {
-        ShopIcon(ItemStack stack) {
-            setItem(stack);
-            getLayout().width(ICON_SIZE).height(ICON_SIZE);
-            slotStyle(style -> style.showItemTooltips(false));
-        }
-
-        @Override
-        protected void onMouseDown(UIEvent event) {
-            // 图标仅作展示：不响应鼠标，避免被拖进背包
-        }
     }
 }
