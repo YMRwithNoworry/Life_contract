@@ -1,13 +1,16 @@
 package org.alku.life_contract.market;
 
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIContainerMenu;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import org.alku.life_contract.ContractEvents;
+import org.alku.life_contract.client.SublimationShopUIHolder;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -59,7 +62,7 @@ public final class BulletShopService {
     /** 契约模组自带的弹药（按模组 id + 命名规则筛选）。 */
     public static List<ItemStack> findContractAmmoStacks(net.minecraft.world.entity.player.Player player) {
         String contractMod = ContractEvents.getEffectiveContractMod(player);
-        if (contractMod == null || contractMod.isBlank()) {
+        if (contractMod == null || contractMod.isBlank() || "tacz".equals(contractMod)) {
             return List.of();
         }
 
@@ -212,8 +215,14 @@ public final class BulletShopService {
      * @param bundles 买几份（1 ~ {@link #MAX_BUNDLES}）；右键快速购买就是传 5
      */
     public static PurchaseResult purchase(ServerPlayer player, String productId, int bundles) {
-        ShopProduct product = ShopCatalog.byId(player, productId);
-        if (product == null) {
+        if (!(player.containerMenu instanceof ModularUIContainerMenu menu)
+                || !(menu.uiHolder instanceof SublimationShopUIHolder shop) || !shop.isStillValid(player)) {
+            return new PurchaseResult(false, Component.translatable("gui.life_contract.shop.invalid_item"));
+        }
+        ShopProduct product = shop.productById(productId);
+        if (product == null || (product.id().startsWith("ammo.contract.")
+                && !BuiltInRegistries.ITEM.getKey(product.template().getItem()).getNamespace()
+                        .equals(ContractEvents.getEffectiveContractMod(player)))) {
             return new PurchaseResult(false, Component.translatable("gui.life_contract.shop.invalid_item"));
         }
 
@@ -247,6 +256,11 @@ public final class BulletShopService {
         if (!SublimationAccount.spend(player, totalPrice)) {
             return new PurchaseResult(false, Component.translatable("gui.life_contract.shop.not_enough", totalPrice));
         }
+        var inventory = player.getInventory();
+        List<ItemStack> before = new ArrayList<>(inventory.getContainerSize());
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            before.add(inventory.getItem(slot).copy());
+        }
         ingredients.forEach((item, quantity) -> {
             int remaining = quantity * count;
             for (ItemStack stack : player.getInventory().items) {
@@ -258,6 +272,14 @@ public final class BulletShopService {
             }
         });
         give(player, template, totalQuantity);
+        // 商店菜单不含背包槽。直接同步背包索引，连同合成消耗的材料和副手一起更新。
+        for (int slot = 0; slot < before.size(); slot++) {
+            ItemStack current = inventory.getItem(slot);
+            if (!ItemStack.matches(before.get(slot), current)) {
+                player.connection.send(new ClientboundContainerSetSlotPacket(
+                        ClientboundContainerSetSlotPacket.PLAYER_INVENTORY, 0, slot, current));
+            }
+        }
         return new PurchaseResult(true, Component.translatable("gui.life_contract.shop.purchased",
                 template.getHoverName(), totalQuantity, totalPrice));
     }

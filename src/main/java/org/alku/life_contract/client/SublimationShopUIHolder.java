@@ -106,7 +106,7 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
     private ShopCategory selected = ShopCategory.SURVIVAL;
     private Label balanceLabel;
     private Label statusLabel;
-    private List<ShopProduct> products;
+    private final Map<String, ShopProduct> products;
     private TextField search;
     private String query = "";
     private boolean affordableOnly;
@@ -119,6 +119,11 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
 
     public SublimationShopUIHolder(Player player) {
         owner = player;
+        products = ShopCatalog.indexFor(player);
+    }
+
+    public ShopProduct productById(String id) {
+        return products.get(id);
     }
 
     /** 一行商品上需要随余额变化的两个控件。 */
@@ -139,7 +144,6 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
         panel.getLayout().flexDirection(FlexDirection.COLUMN);
         panel.addClass("panel_bg");
 
-        products = player.level().isClientSide() ? ShopCatalog.productsFor(player) : List.of();
         panel.addChildren(buildHeader(player), buildTabs(), buildFilters(), buildListArea(),
                 buildStatusLine(), buildBackButton());
         root.addChild(panel);
@@ -300,7 +304,7 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
         String currentSection = null;
         displayedBalance = balance;
         inventoryRevision = player.getInventory().getTimesChanged();
-        for (ShopProduct product : products) {
+        for (ShopProduct product : products.values()) {
             if (!matchesSearch(product)) {
                 continue;
             }
@@ -406,7 +410,8 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
         lastRefreshTick = player.tickCount;
 
         long balance = SublimationAccount.balance(player);
-        boolean materialsChanged = affordableOnly && inventoryRevision != player.getInventory().getTimesChanged();
+        boolean materialsChanged = affordableOnly && (inventoryRevision != player.getInventory().getTimesChanged()
+                || (feedbackRevision != lastSeenFeedbackRevision && feedbackSuccess));
         if (balance != displayedBalance || materialsChanged) {
             displayedBalance = balance;
             balanceLabel.setValue(balanceText(balance));

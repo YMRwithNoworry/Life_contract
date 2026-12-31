@@ -1,6 +1,8 @@
 package org.alku.life_contract.market;
 
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -15,6 +17,8 @@ import org.alku.life_contract.accessory.AccessoryDefinition;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.Supplier;
 
 /**
@@ -134,30 +138,12 @@ public final class ShopCatalog {
         }
 
         // TaCZ 弹药 / 手枪 / 配件（未安装 TaCZ 时列表为空）
-        List<ItemStack> taczAmmo = BulletShopService.findTaczAmmoStacks();
-        if (!taczAmmo.isEmpty()) {
-            String group = "gui.life_contract.shop.group.tacz_ammo";
-            for (ItemStack stack : taczAmmo) {
-                products.add(new ShopProduct("ammo.tacz." + itemId(stack), ShopCategory.AMMO, group, stack,
-                        BulletShopService.TACZ_AMMO_PRICE, BulletShopService.TACZ_AMMO_QUANTITY, "tacz_ammo"));
-            }
-        }
-        List<ItemStack> pistols = BulletShopService.findTaczPistolStacks();
-        if (!pistols.isEmpty()) {
-            String group = "gui.life_contract.shop.group.pistol";
-            for (ItemStack stack : pistols) {
-                products.add(new ShopProduct("firearm.pistol." + itemId(stack), ShopCategory.FIREARM, group, stack,
-                        BulletShopService.PISTOL_PRICE, BulletShopService.PISTOL_QUANTITY, "pistol"));
-            }
-        }
-        List<ItemStack> attachments = BulletShopService.findTaczAttachmentStacks();
-        if (!attachments.isEmpty()) {
-            String group = "gui.life_contract.shop.group.attachment";
-            for (ItemStack stack : attachments) {
-                products.add(new ShopProduct("firearm.attachment." + itemId(stack), ShopCategory.FIREARM, group, stack,
-                        BulletShopService.ATTACHMENT_PRICE, BulletShopService.ATTACHMENT_QUANTITY, "attachment"));
-            }
-        }
+        addTacz(products, BulletShopService.findTaczAmmoStacks(), "AmmoId", "ammo.tacz.",
+                ShopCategory.AMMO, "tacz_ammo", BulletShopService.TACZ_AMMO_PRICE, BulletShopService.TACZ_AMMO_QUANTITY);
+        addTacz(products, BulletShopService.findTaczPistolStacks(), "GunId", "firearm.pistol.",
+                ShopCategory.FIREARM, "pistol", BulletShopService.PISTOL_PRICE, BulletShopService.PISTOL_QUANTITY);
+        addTacz(products, BulletShopService.findTaczAttachmentStacks(), "AttachmentId", "firearm.attachment.",
+                ShopCategory.FIREARM, "attachment", BulletShopService.ATTACHMENT_PRICE, BulletShopService.ATTACHMENT_QUANTITY);
 
         // 饰品与饰品材料（数据驱动）
         for (AccessoryCategory category : AccessoryCategory.values()) {
@@ -185,17 +171,25 @@ public final class ShopCatalog {
         return List.copyOf(products);
     }
 
-    /** 按 id 找商品；找不到返回 {@code null}。 */
-    public static ShopProduct byId(Player player, String id) {
-        if (id == null || id.isEmpty()) {
-            return null;
+    // TaCZ 的同类商品共用注册物品，必须用枪包中的完整型号区分，不能按名称或列表顺序匹配。
+    private static void addTacz(List<ShopProduct> products, List<ItemStack> stacks, String key, String prefix,
+                                ShopCategory category, String group, int price, int quantity) {
+        for (ItemStack stack : stacks) {
+            var data = stack.get(DataComponents.CUSTOM_DATA);
+            if (data == null) continue;
+            String model = data.copyTag().getString(key);
+            if (model.isBlank() || ResourceLocation.tryParse(model) == null) continue;
+            products.add(new ShopProduct(prefix + model, category, "gui.life_contract.shop.group." + group,
+                    stack, price, quantity, group));
         }
+    }
+
+    public static Map<String, ShopProduct> indexFor(Player player) {
+        Map<String, ShopProduct> index = new LinkedHashMap<>();
         for (ShopProduct product : productsFor(player)) {
-            if (product.id().equals(id)) {
-                return product;
-            }
+            index.putIfAbsent(product.id(), product);
         }
-        return null;
+        return index;
     }
 
     public static int countIn(Player player, ShopCategory category) {
@@ -216,7 +210,7 @@ public final class ShopCatalog {
 
     private static String itemId(ItemStack stack) {
         var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return id == null ? "unknown" : id.getNamespace() + "." + id.getPath();
+        return id.toString();
     }
 
     /** 语言键：商品用途说明。 */

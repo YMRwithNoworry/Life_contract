@@ -21,11 +21,11 @@ public record ShopPurchasePayload(String productId, int bundles) implements Cust
             NetworkHandler.codec((buffer, payload) -> payload.encode(buffer), ShopPurchasePayload::new);
 
     public ShopPurchasePayload(FriendlyByteBuf buffer) {
-        this(buffer.readUtf(96), buffer.readVarInt());
+        this(buffer.readUtf(512), buffer.readVarInt());
     }
 
     public void encode(FriendlyByteBuf buffer) {
-        buffer.writeUtf(productId, 96);
+        buffer.writeUtf(productId, 512);
         buffer.writeVarInt(bundles);
     }
 
