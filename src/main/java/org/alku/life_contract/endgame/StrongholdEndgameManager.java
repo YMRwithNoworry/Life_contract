@@ -1,11 +1,10 @@
 package org.alku.life_contract.endgame;
 import net.neoforged.fml.common.EventBusSubscriber;
 
-import com.mojang.datafixers.util.Pair;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
-import net.minecraft.core.HolderSet;
+import net.minecraft.core.QuartPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -16,6 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BiomeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.Entity;
@@ -31,13 +31,16 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EndPortalFrameBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.border.WorldBorder;
-import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.levelgen.structure.placement.ConcentricRingsStructurePlacement;
+import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.structures.StrongholdPieces;
+import org.alku.life_contract.border.BorderManager;
 import org.alku.life_contract.world.SurfaceFinder;
 import net.minecraft.world.level.dimension.end.EndDragonFight;
 import net.minecraft.world.phys.AABB;
@@ -56,12 +59,16 @@ import org.alku.life_contract.PerfProfiler;
 import org.alku.life_contract.events.GameEventManager;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
 @EventBusSubscriber(modid = Life_contract.MODID, bus = EventBusSubscriber.Bus.GAME)
 public final class StrongholdEndgameManager {
-    private static final int STRONGHOLD_SEARCH_RADIUS_CHUNKS = 256;
+    private static final int MAX_STRONGHOLD_CANDIDATES = 24;
+    private static final int BIOME_GRID_SIZE = 15;
+    private static final int MAX_OCEAN_PERCENT = 5;
+    private static final LocalPortalPos PORTAL_CENTER = new LocalPortalPos(5, 3, 10);
     private static final double PORTAL_ACTIVATION_BORDER_SIZE = 50.0D;
     private static final double MINIMUM_BORDER_SIZE = 10.0D;
     private static final double END_BOSS_MAX_Y = 105.0D;
@@ -114,38 +121,78 @@ public final class StrongholdEndgameManager {
     }
 
     public static PreparationResult prepareForGame(ServerLevel level, BlockPos searchOrigin) {
-        clearSession();
-
         Registry<Structure> structures = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
-        Holder.Reference<Structure> strongholdHolder = structures.getHolderOrThrow(BuiltinStructures.STRONGHOLD);
-        Pair<BlockPos, Holder<Structure>> nearest = level.getChunkSource().getGenerator().findNearestMapStructure(
-                level,
-                HolderSet.direct(strongholdHolder),
-                searchOrigin,
-                STRONGHOLD_SEARCH_RADIUS_CHUNKS,
-                false);
-        if (nearest == null) {
-            return PreparationResult.failure("无法找到末地要塞，请确认世界已启用结构生成");
-        }
+        Holder.Reference<Structure> stronghold = structures.getHolderOrThrow(BuiltinStructures.STRONGHOLD);
+        List<ChunkPos> candidates = strongholdCandidates(level, searchOrigin, stronghold);
+        boolean foundPortal = false;
+        for (ChunkPos pos : candidates) {
+            // 只查结构起点，选定后再生成传送门房间所在的完整区块。
+            StructureStart start = level.getChunk(pos.x, pos.z, ChunkStatus.STRUCTURE_STARTS)
+                    .getStartForStructure(stronghold.value());
+            if (start == null || !start.isValid()) continue;
 
-        ChunkPos startChunkPos = new ChunkPos(nearest.getFirst());
-        LevelChunk startChunk = level.getChunk(startChunkPos.x, startChunkPos.z);
-        StructureStart strongholdStart = startChunk.getStartForStructure(strongholdHolder.value());
-        if (strongholdStart == null || !strongholdStart.isValid()) {
-            return PreparationResult.failure("已定位末地要塞，但无法读取其结构起点");
+            for (StructurePiece piece : start.getPieces()) {
+                if (!(piece instanceof StrongholdPieces.PortalRoom room)) continue;
+                foundPortal = true;
+                BlockPos center = toWorldPosition(room, PORTAL_CENTER);
+                if (isLandArena(level, center)) {
+                    return preparePortal(level, room, center);
+                }
+            }
         }
+        return PreparationResult.failure(foundPortal
+                ? "附近要塞的场地海洋过多，请移至更远的位置重新开始"
+                : "附近未找到可用的末地要塞传送门，请确认世界已启用结构生成");
+    }
 
-        StrongholdPieces.PortalRoom portalRoom = strongholdStart.getPieces().stream()
-                .filter(StrongholdPieces.PortalRoom.class::isInstance)
-                .map(StrongholdPieces.PortalRoom.class::cast)
-                .findFirst()
-                .orElse(null);
-        if (portalRoom == null) {
-            return PreparationResult.failure("末地要塞中未找到传送门房间");
+    private static List<ChunkPos> strongholdCandidates(ServerLevel level, BlockPos origin, Holder<Structure> stronghold) {
+        var state = level.getChunkSource().getGeneratorState();
+        List<ChunkPos> candidates = new ArrayList<>();
+        for (var placement : state.getPlacementsForStructure(stronghold)) {
+            if (placement instanceof ConcentricRingsStructurePlacement rings) {
+                List<ChunkPos> positions = state.getRingPositionsFor(rings);
+                if (positions != null) candidates.addAll(positions);
+            } else if (placement instanceof RandomSpreadStructurePlacement spread) {
+                // 兼容把要塞改为随机分布的数据包。
+                ChunkPos base = new ChunkPos(origin);
+                for (int x = -3; x <= 3; x++) {
+                    for (int z = -3; z <= 3; z++) {
+                        candidates.add(spread.getPotentialStructureChunk(level.getSeed(),
+                                base.x + x * spread.spacing(), base.z + z * spread.spacing()));
+                    }
+                }
+            }
         }
+        return candidates.stream().distinct()
+                .sorted(Comparator.comparingDouble(pos -> pos.getMiddleBlockPosition(origin.getY()).distSqr(origin)))
+                .limit(MAX_STRONGHOLD_CANDIDATES)
+                .toList();
+    }
 
+    private static boolean isLandArena(ServerLevel level, BlockPos center) {
+        // 在海平面采样整个开局边界，避免读取地下要塞的洞穴群系或加载整片场地。
+        int step = (int) (BorderManager.GAME_BORDER_INITIAL_SIZE / BIOME_GRID_SIZE);
+        int half = BIOME_GRID_SIZE / 2;
+        int y = QuartPos.fromBlock(level.getSeaLevel());
+        int ocean = 0;
+        for (int dx = -half; dx <= half; dx++) {
+            int x = QuartPos.fromBlock(center.getX() + dx * step);
+            for (int dz = -half; dz <= half; dz++) {
+                int z = QuartPos.fromBlock(center.getZ() + dz * step);
+                if (!level.getUncachedNoiseBiome(x, y, z).is(BiomeTags.IS_OCEAN)) continue;
+                if (Math.abs(dx) <= 2 && Math.abs(dz) <= 2) return false;
+                ocean++;
+                if (ocean * 100 > BIOME_GRID_SIZE * BIOME_GRID_SIZE * MAX_OCEAN_PERCENT) return false;
+            }
+        }
+        return true;
+    }
+
+    private static PreparationResult preparePortal(ServerLevel level, StrongholdPieces.PortalRoom portalRoom,
+                                                    BlockPos center) {
+        clearSession();
         forcePortalRoomChunks(level, portalRoom.getBoundingBox());
-        configurePortal(level, portalRoom);
+        configurePortal(level, portalRoom, center);
 
         return PreparationResult.success(
                 portalCenter,
@@ -166,8 +213,7 @@ public final class StrongholdEndgameManager {
         }
     }
 
-    private static void configurePortal(ServerLevel level, StrongholdPieces.PortalRoom portalRoom) {
-        BlockPos center = toWorldPosition(portalRoom, new LocalPortalPos(5, 3, 10));
+    private static void configurePortal(ServerLevel level, StrongholdPieces.PortalRoom portalRoom, BlockPos center) {
         List<BlockPos> frames = new ArrayList<>(FRAME_LOCAL_POSITIONS.size());
         for (LocalPortalPos localPos : FRAME_LOCAL_POSITIONS) {
             frames.add(toWorldPosition(portalRoom, localPos));
