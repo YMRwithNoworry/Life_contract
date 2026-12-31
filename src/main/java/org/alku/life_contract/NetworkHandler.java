@@ -37,6 +37,7 @@ public final class NetworkHandler {
 
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar payloads = event.registrar(PROTOCOL_VERSION);
+        payloads.playBidirectional(TutorialPayload.TYPE, TutorialPayload.STREAM_CODEC, TutorialPayload::handle);
         payloads.playToClient(SublimationAccount.BalancePayload.TYPE, SublimationAccount.BalancePayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(
                         () -> SublimationAccount.setBalance(context.player(), payload.amount())));

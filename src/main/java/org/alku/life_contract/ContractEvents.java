@@ -102,6 +102,7 @@ public class ContractEvents {
         syncData(event.getEntity());
         
         if (!event.getEntity().level().isClientSide && event.getEntity() instanceof ServerPlayer serverPlayer) {
+            TutorialPayload.offerFirstVisit(serverPlayer);
             GameEventManager.handleLateJoinPlayer(serverPlayer);
             syncAllPlayersDataToNewPlayer(serverPlayer);
             if (serverPlayer.gameMode.getGameModeForPlayer() == GameType.SPECTATOR && !GameEventManager.isPlayerPartOfGame(serverPlayer.getUUID())) {

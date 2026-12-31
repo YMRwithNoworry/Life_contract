@@ -72,7 +72,8 @@ public class ContractCommands {
 
                 String command = event.getParseResults().getReader().getString().trim();
                 String[] parts = command.split("\\s+");
-                if (parts.length != 2 || !(parts[0].equals("tp") || parts[0].equals("minecraft:tp"))) {
+                if (!parts[0].equals("tp") && !parts[0].equals("minecraft:tp")) return;
+                if (parts.length != 2) {
                         denyTeleport(event, source, "普通玩家只能使用 /tp <队友名称>");
                         return;
                 }
@@ -95,6 +96,12 @@ public class ContractCommands {
 
         private static void registerContractCommand(RegisterCommandsEvent event) {
                 var contract = Commands.literal("contract");
+
+                contract.then(Commands.literal("tutorial")
+                        .executes(context -> {
+                                TutorialPayload.open(context.getSource().getPlayerOrException());
+                                return 1;
+                        }));
 
                 contract.then(Commands.literal("hud")
                         .executes(context -> {
