@@ -32,7 +32,18 @@ final class AirdropKits {
     private static final Gear RAPIER = new Gear("spore:rapier", "caerula_arbor:chitin_sword", Items.DIAMOND_SWORD);
     private static final Gear SWORD = new Gear("spd:grudge_forged_sword", "phayriosisreborn:biometal_sword", Items.IRON_SWORD);
 
-    private record Loadout(String gun, int reserve, Gear... gear) {}
+    private static final Gear GREAT_SWORD = new Gear("spore:greatsword", "phayriosisreborn:biometal_greatsword", Items.DIAMOND_SWORD);
+    private static final Gear AEGIR = new Gear("caerula_arbor:aegir_sword", "spore:saber", Items.DIAMOND_SWORD);
+    private static final Gear CRIMSON_SABER = new Gear("phayriosisreborn:crimsonscale_saber", "spore:scythe", Items.IRON_SWORD);
+    private static final Gear HALBERD = new Gear("spore:halberd", "phayriosisreborn:biometal_greatsword", Items.DIAMOND_AXE);
+    private static final Gear GRUDGE_AXE = new Gear("spd:grudge_forged_axe", "caerula_arbor:chitin_axe", Items.IRON_AXE);
+    private static final Gear THROWING_SPEAR = new Gear("spd:grudge_remains_spear", "spore:infected_spear", Items.TRIDENT);
+
+    private record Loadout(String gun, int reserve, Gear... gear) {
+        Loadout(Gear primary, Gear armor, Gear equipment) {
+            this(null, 0, primary, armor, equipment);
+        }
+    }
 
     private static final List<List<Loadout>> KITS = List.of(
             // 单人：自动武器按射速配弹，精确射手和霰弹枪按单发威力限制备弹。
@@ -46,7 +57,14 @@ final class AirdropKits {
             // 双人：每人一件防具，两把枪分别配弹，避免一次发放两套主力步枪。
             List.of(new Loadout("m16a1", 20, BOOTS), new Loadout("glock_17", 17, VEST)),
             List.of(new Loadout("hk_mp5a5", 30, HELMET), new Loadout("m1911", 14, LEGS)),
-            List.of(new Loadout("m9a4", 34, VEST), new Loadout("glock_17", 17, BOOTS, SWORD))
+            List.of(new Loadout("m9a4", 34, VEST), new Loadout("glock_17", 17, BOOTS, SWORD)),
+            // 单人近战：大剑重击、半血以上增伤的配剑、加速追击的军刀，副枪只给一匣备弹。
+            List.of(new Loadout("glock_17", 17, GREAT_SWORD, BOOTS)),
+            List.of(new Loadout("m1911", 7, AEGIR, HELMET)),
+            List.of(new Loadout("m9a4", 17, CRIMSON_SABER, LEGS)),
+            // 双人前排与后援：战戟配轻甲；一次性怨骸投矛另配可持续作战的斧头。
+            List.of(new Loadout(HALBERD, HELMET, BOOTS), new Loadout("glock_17", 34, VEST)),
+            List.of(new Loadout(GRUDGE_AXE, LEGS, THROWING_SPEAR), new Loadout("m1911", 14, BOOTS))
     );
 
     private AirdropKits() {}
@@ -62,13 +80,16 @@ final class AirdropKits {
         for (int i = 0; i < kit.size(); i++) {
             Loadout loadout = kit.get(i);
             int row = solo ? 9 : i * 18;
-            Weapon weapon = weaponFor(loadout);
-            items.set(row, weapon.gun());
-            int slot = row + 1;
-            ItemStack reserve = weapon.reserve();
-            int gearStart = row + 7 - loadout.gear().length;
-            while (!reserve.isEmpty() && slot < gearStart) {
-                items.set(slot++, reserve.split(Math.min(64, reserve.getMaxStackSize())));
+            int gearStart = row;
+            if (loadout.gun() != null) {
+                Weapon weapon = weaponFor(loadout);
+                items.set(row, weapon.gun());
+                int slot = row + 1;
+                ItemStack reserve = weapon.reserve();
+                gearStart = row + 7 - loadout.gear().length;
+                while (!reserve.isEmpty() && slot < gearStart) {
+                    items.set(slot++, reserve.split(Math.min(64, reserve.getMaxStackSize())));
+                }
             }
             for (Gear gear : loadout.gear()) {
                 items.set(gearStart++, gear.create());
