@@ -159,7 +159,7 @@ stale or unavailable heightmap can no longer drop a platform into the void or le
 * **Sublimation Shop**: Spend Sublimation on supplies, gear, combat aids, ammunition, firearms, accessories and rare materials. The panel is built around the order players actually think in: **balance on the header** (refreshed live), **category tabs** (Supply / Gear / Combat / Ammo / Firearms / Accessories / Special), then one row per product with an **item icon, name ×quantity, price and a buy button**. Hovering a row explains what the item is for, and rows you cannot afford are greyed out with a dimmed button instead of failing silently.
 * **Buying**: Left click buys 1 bundle, right click buys 5 (capped at 8 per click and clamped by balance and inventory space). Results show up both in the panel's status line and in chat. The client only ever sends a **product id plus a bundle count** - prices, quantities and the granted stacks all come from the server-side `ShopCatalog`, so the shop cannot be cheated and the UI cannot desync into granting the wrong item. Rewards keep their item components (TaCZ calibres, potion effects).
 * **Stock**: Supply (torches, bread, cooked beef, cobblestone, planks, ladders, buckets, all 16 wool colours), Gear (iron pickaxe/axe/sword/shield/helmet/chestplate), Combat (arrows, golden apple, healing/regeneration/strength/swiftness/fire-resistance potions, ender pearls), Ammo (the contract mod's rounds plus every ammo type TaCZ exposes, discovered at runtime so new gun packs appear automatically), Firearms (TaCZ pistols, 150 each, plus attachments), Accessories (the whole catalogue, 60-500) and Special (flare gun, iron/gold ingots, redstone, glowstone, gunpowder).
-* **Sublimation income**: mob kills (1 each, plus accessory bonuses), player kills (+15), first blood of the match (+20), a survival milestone every 3 minutes (+6), every border shrink (+8) and the Spore Surge opener (+10). All of it is funnelled through `SublimationRewards`, which drops overflow at the player's feet instead of deleting it. A 30-minute match yields roughly 250-450 Sublimation per player, which is deliberately on the same order as accessory prices - buying power versus mutation upgrades is the intended trade-off.
+* **Sublimation income**: mob kills (1 each, plus accessory bonuses), player kills (+15), first blood of the match (+20), a survival milestone every 3 minutes (+6) and every border shrink (+8). All of it is funnelled through `SublimationRewards`, which drops overflow at the player's feet instead of deleting it. A 30-minute match yields roughly 250-450 Sublimation per player, which is deliberately on the same order as accessory prices - buying power versus mutation upgrades is the intended trade-off.
 * **Team Sentinel**: A stationary 1000 HP Iron Golem that guards the team base.
 
 ### Accessories
@@ -192,7 +192,6 @@ Events run automatically alongside a match and pause together with it. The event
 
 | Event | Trigger | Effect |
 |:---:|:---|:---|
-| **Spore Surge** | Minute 5 | Spawns `12–23` infection-mod elites at random spots inside the border for `45` seconds (falls back to buffed vanilla elites when Fungal Infection: Spore is absent). |
 | **Scavenger Bounty** | Every `2` eliminations | The highest K/D player is marked with a glowing outline; whoever kills them permanently gains their max health plus `+2`. |
 | **Purification Rift** | Minute 9 | Spawns `3` safe bubbles of `15` blocks radius for `60` seconds; players inside keep Regeneration II and Saturation III. |
 | **Endgame Overload** | `3` players left | World-border damage is increased by `100%` until the match ends. |
@@ -213,7 +212,7 @@ Events run automatically alongside a match and pause together with it. The event
 * `/contract team split <count>`: Automatically divide players into teams.
 * `/contract spawn_shop`: Spawn the shop villager.
 * `/contract toggle_mineral <on|off>`: Global switch for all mineral generators.
-* `/contract event trigger <event>`: Force-trigger a game event (`spore_surge`, `bounty`, `purification_rift`, `endgame_overload`).
+* `/contract event trigger <event>`: Force-trigger a game event (`bounty`, `purification_rift`, `endgame_overload`).
 * `/contract event stop <event>`: Stop a running game event.
 * `/contract perf`: Print server TPS, entity spawn/despawn rates, per-dimension entity counts, the composition of loaded entities (total / never-despawn / tagged by this mod), and the mod's internal index sizes (run twice to get a sample).
 * `/contract perf on|off`: Toggle per-section timing of the mod's hot paths (off by default and zero-cost while off). While on, `/contract perf` also ranks entity types by net growth, which points at whatever is piling up. `/contract perf reset` clears the counters.

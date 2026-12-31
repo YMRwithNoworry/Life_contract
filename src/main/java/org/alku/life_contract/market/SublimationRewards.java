@@ -14,8 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
  * <ul>
  *     <li>击杀生物：由 {@code SublimationDropHandler} 掉落（原有机制）；</li>
  *     <li>击杀玩家、全场首杀：见 {@link #awardPlayerKill} / {@link #awardFirstBlood}；</li>
- *     <li>存活里程碑（每 3 分钟）与每次缩圈：给还在场上的玩家；</li>
- *     <li>事件（孢潮推进）开场补给。</li>
+ *     <li>存活里程碑（每 3 分钟）与每次缩圈：给还在场上的玩家。</li>
  * </ul>
  */
 public final class SublimationRewards {
@@ -74,6 +73,4 @@ public final class SublimationRewards {
     public static final int SURVIVAL_INTERVAL_SECONDS = 180;
     /** 每次缩圈的补给。 */
     public static final int SHRINK_REWARD = 8;
-    /** 孢潮推进开场的补给。 */
-    public static final int SPORE_SURGE_REWARD = 10;
 }

@@ -340,12 +340,6 @@ public class ContractCommands {
         private static int triggerEvent(CommandContext<net.minecraft.commands.CommandSourceStack> context, String eventName) {
                 ServerLevel level = context.getSource().getLevel();
                 switch (eventName.toLowerCase()) {
-                        case "spore_surge" -> {
-                                org.alku.life_contract.events.WorldEventManager.forceTriggerSporeSurge(level);
-                                context.getSource().sendSuccess(() ->
-                                        Component.literal("§c[游戏事件] §f已强制触发 §e孢潮推进§f。"), true);
-                                return 1;
-                        }
                         case "bounty" -> {
                                 org.alku.life_contract.events.WorldEventManager.forceTriggerBountyHunt();
                                 context.getSource().sendSuccess(() ->
@@ -367,7 +361,7 @@ public class ContractCommands {
                         default -> {
                                 context.getSource().sendFailure(Component.literal("§c未知事件: " + eventName));
                                 context.getSource().sendSuccess(() ->
-                                        Component.literal("§7可用事件: spore_surge, bounty, purification_rift, endgame_overload"), false);
+                                        Component.literal("§7可用事件: bounty, purification_rift, endgame_overload"), false);
                                 return 0;
                         }
                 }
@@ -375,14 +369,13 @@ public class ContractCommands {
 
         private static int stopEvent(CommandContext<net.minecraft.commands.CommandSourceStack> context, String eventName) {
                 switch (eventName.toLowerCase()) {
-                        case "spore_surge" -> org.alku.life_contract.events.WorldEventManager.stopSporeSurge();
                         case "bounty" -> org.alku.life_contract.events.WorldEventManager.clearBounty();
                         case "purification_rift" -> org.alku.life_contract.events.WorldEventManager.stopPurificationRift();
                         case "endgame_overload" -> org.alku.life_contract.events.WorldEventManager.stopEndgameOverload();
                         default -> {
                                 context.getSource().sendFailure(Component.literal("§c未知事件: " + eventName));
                                 context.getSource().sendSuccess(() ->
-                                        Component.literal("§7可用事件: spore_surge, bounty, purification_rift, endgame_overload"), false);
+                                        Component.literal("§7可用事件: bounty, purification_rift, endgame_overload"), false);
                                 return 0;
                         }
                 }

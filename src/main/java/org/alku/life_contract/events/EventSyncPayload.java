@@ -13,7 +13,6 @@ import java.util.List;
  * 把游戏事件状态同步到客户端：事件 HUD 与安全气泡渲染都依赖它。
  */
 public record EventSyncPayload(boolean gameActive,
-                               boolean sporeSurgeActive, int sporeSurgeRemaining,
                                boolean purificationRiftActive, int safeBubbleRemaining, List<Bubble> bubbles,
                                boolean bountyActive, String bountyTargetName,
                                boolean endgameOverloadActive)
@@ -29,15 +28,21 @@ public record EventSyncPayload(boolean gameActive,
 
     public EventSyncPayload(FriendlyByteBuf buffer) {
         this(
-                buffer.readBoolean(),
-                buffer.readBoolean(),
-                buffer.readVarInt(),
+                readGameActive(buffer),
                 buffer.readBoolean(),
                 buffer.readVarInt(),
                 readBubbles(buffer),
                 buffer.readBoolean(),
                 buffer.readUtf(32),
                 buffer.readBoolean());
+    }
+
+    // 保留旧版事件包中已移除事件的两个占位字段，避免后续字段错位。
+    private static boolean readGameActive(FriendlyByteBuf buffer) {
+        boolean active = buffer.readBoolean();
+        buffer.readBoolean();
+        buffer.readVarInt();
+        return active;
     }
 
     private static List<Bubble> readBubbles(FriendlyByteBuf buffer) {
@@ -53,8 +58,8 @@ public record EventSyncPayload(boolean gameActive,
 
     public void encode(FriendlyByteBuf buffer) {
         buffer.writeBoolean(gameActive);
-        buffer.writeBoolean(sporeSurgeActive);
-        buffer.writeVarInt(sporeSurgeRemaining);
+        buffer.writeBoolean(false);
+        buffer.writeVarInt(0);
         buffer.writeBoolean(purificationRiftActive);
         buffer.writeVarInt(safeBubbleRemaining);
 

@@ -35,7 +35,7 @@ const border = read("src/main/java/org/alku/life_contract/border/BorderManager.j
 // 1) 兑换只信商品 id：价格、数量、发放内容全部服务端查表
 requireText(service, "public static PurchaseResult purchase(ServerPlayer player, String productId, int bundles)",
         "id based purchase");
-requireText(service, "ShopCatalog.byId(player, productId)", "server side catalog lookup");
+requireText(service, "shop.productById(productId)", "server side catalog lookup");
 forbidText(service, "public static Component purchase(ServerPlayer player, ItemStack template)",
         "template based purchase must be gone");
 requireText(service, "public static final int MAX_BUNDLES = 8", "bundle cap");
@@ -58,7 +58,7 @@ for (const id of ["survival", "gear", "combat", "ammo", "firearm", "accessory", 
 requireText(product, "public record ShopProduct(String id, ShopCategory category, String sectionKey, ItemStack template,",
         "product record");
 requireText(catalog, "public static List<ShopProduct> productsFor(Player player)", "catalog listing");
-requireText(catalog, "public static ShopProduct byId(Player player, String id)", "catalog lookup by id");
+requireText(catalog, "public static Map<String, ShopProduct> indexFor(Player player)", "catalog lookup by id");
 
 // 4) 关键商品与价格（改价必须同步改这里，避免手滑把经济改崩）
 const priceChecks = [
@@ -183,7 +183,6 @@ const uiKeys = [
     "gui.life_contract.shop.reason.first_blood",
     "gui.life_contract.shop.reason.survival",
     "gui.life_contract.shop.reason.shrink",
-    "gui.life_contract.shop.reason.spore_surge",
     "gui.life_contract.shop.section.supply",
     "gui.life_contract.shop.section.tacz_ammo",
     "gui.life_contract.shop.section.contract_ammo",
@@ -217,14 +216,14 @@ for (const [lang, parsed] of Object.entries(langs)) {
     }
 }
 
-// 8) 升华获取途径：击杀 / 首杀 / 存活里程碑 / 缩圈 / 事件
+// 8) 升华获取途径：击杀 / 首杀 / 存活里程碑 / 缩圈
 requireText(drops, "SublimationRewards.awardFirstBlood(killer)", "first blood reward");
 requireText(drops, "SublimationRewards.awardPlayerKill(killer)", "player kill reward");
 requireText(drops, "resetFirstBlood()", "first blood reset");
 requireText(events, "awardSurvivalMilestone()", "survival milestone hook");
 requireText(events, "SublimationRewards.SURVIVAL_REWARD", "survival reward value");
 requireText(border, "SublimationRewards.SHRINK_REWARD", "border shrink reward");
-requireText(worldEvents, "SublimationRewards.SPORE_SURGE_REWARD", "spore surge reward");
+forbidText(worldEvents + rewards, "SPORE_SURGE_REWARD", "removed event reward");
 requireText(rewards, "public static void award(ServerPlayer player, int amount, String reasonKey)", "award entry point");
 const account = read("src/main/java/org/alku/life_contract/market/SublimationAccount.java");
 const mutation = read("src/main/java/org/alku/life_contract/mutation/MutationService.java");

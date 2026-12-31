@@ -1,23 +1,16 @@
 package org.alku.life_contract.events;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.Holder;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -26,7 +19,6 @@ import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -48,7 +40,6 @@ import java.util.UUID;
 /**
  * 游戏事件系统（对应 `杂物/table-7b913f6a-5239-449c-947d-9da551655309.csv` 的设计）：
  * <ul>
- *     <li>孢潮推进：第 5 分钟起在圈内随机位置生成感染精英</li>
  *     <li>清道夫悬赏：每淘汰 2 人，标记全场 K/D 最高者，击杀它可永久提升生命上限</li>
  *     <li>净化裂隙：第 9 分钟生成 3 个安全气泡，泡内玩家持续获得生命回复与饱和</li>
  *     <li>终局过载：剩 3 人时缩圈伤害 +100%</li>
@@ -58,14 +49,9 @@ import java.util.UUID;
 @EventBusSubscriber(modid = Life_contract.MODID, bus = EventBusSubscriber.Bus.GAME)
 public final class WorldEventManager {
 
-    private static final int SPORE_SURGE_MINUTE = 5;
     private static final int PURIFICATION_RIFT_MINUTE = 9;
     private static final int ENDGAME_PLAYER_COUNT = 3;
     private static final int ELIMINATION_THRESHOLD = 2;
-
-    private static final int SPORE_SURGE_DURATION_SECONDS = 45;
-    private static final int SPORE_SURGE_ELITE_MIN = 12;
-    private static final int SPORE_SURGE_ELITE_RANDOM = 12;
 
     private static final int SAFE_BUBBLE_COUNT = 3;
     private static final double SAFE_BUBBLE_RADIUS = 15.0D;
@@ -84,14 +70,8 @@ public final class WorldEventManager {
     private static final int BUBBLE_EFFECT_REFRESH_MARGIN_TICKS = 20;
     private static final int BUBBLE_OUTLINE_INTERVAL_TICKS = 8;
 
-    private static final String[] ELITE_MOB_IDS = {
-        "spore:knight", "spore:griefer", "spore:braiomil", "spore:leaper",
-        "spore:slasher", "spore:spitter", "spore:howler", "spore:stalker",
-        "spore:brute", "spore:scavenger"
-    };
-
     private static final String[] EVENT_NAMES = {
-        "spore_surge", "bounty", "purification_rift", "endgame_overload"
+        "bounty", "purification_rift", "endgame_overload"
     };
 
     private static final Random RANDOM = new Random();
@@ -99,11 +79,6 @@ public final class WorldEventManager {
     private static boolean active;
     private static ServerLevel level;
     private static int initialPlayerCount;
-
-    private static boolean sporeSurgeActive;
-    private static boolean sporeSurgeScheduled;
-    private static boolean sporeSurgeStopped;
-    private static long sporeSurgeStartTick;
 
     private static boolean purificationRiftActive;
     private static boolean purificationRiftScheduled;
@@ -170,11 +145,6 @@ public final class WorldEventManager {
         level = gameLevel;
         initialPlayerCount = participantCount;
 
-        sporeSurgeActive = false;
-        sporeSurgeScheduled = false;
-        sporeSurgeStopped = false;
-        sporeSurgeStartTick = 0L;
-
         purificationRiftActive = false;
         purificationRiftScheduled = false;
         purificationRiftStopped = false;
@@ -195,9 +165,6 @@ public final class WorldEventManager {
         if (level != null) {
             releaseBountyGlow();
         }
-        sporeSurgeActive = false;
-        sporeSurgeScheduled = false;
-        sporeSurgeStopped = false;
         purificationRiftActive = false;
         purificationRiftScheduled = false;
         purificationRiftStopped = false;
@@ -220,16 +187,6 @@ public final class WorldEventManager {
     }
 
     // ==================== 状态查询 ====================
-
-    public static boolean isSporeSurgeActive() {
-        return sporeSurgeActive && getSporeSurgeRemainingSeconds() > 0;
-    }
-
-    public static int getSporeSurgeRemainingSeconds() {
-        if (!sporeSurgeActive || level == null || sporeSurgeStartTick <= 0L) return 0;
-        long elapsed = (level.getGameTime() - sporeSurgeStartTick) / 20L;
-        return (int) Math.max(0, SPORE_SURGE_DURATION_SECONDS - elapsed);
-    }
 
     public static boolean isPurificationRiftActive() {
         return purificationRiftActive && !safeBubbles.isEmpty();
@@ -267,16 +224,6 @@ public final class WorldEventManager {
 
     // ==================== 事件触发（管理指令可调用） ====================
 
-    public static void forceTriggerSporeSurge(ServerLevel targetLevel) {
-        level = targetLevel;
-        sporeSurgeScheduled = true;
-        sporeSurgeStopped = false;
-        sporeSurgeStartTick = targetLevel.getGameTime();
-        sporeSurgeActive = true;
-        triggerSporeSurge();
-        syncToClients();
-    }
-
     public static void forceTriggerBountyHunt() {
         triggerBountyHunt();
         syncToClients();
@@ -294,14 +241,6 @@ public final class WorldEventManager {
         level = targetLevel;
         endgameOverloadStopped = false;
         triggerEndgameOverload();
-        syncToClients();
-    }
-
-    public static void stopSporeSurge() {
-        sporeSurgeActive = false;
-        sporeSurgeStartTick = 0L;
-        sporeSurgeStopped = true;
-        broadcast(Component.literal("§a[游戏事件] §f孢潮推进已停止。"));
         syncToClients();
     }
 
@@ -364,14 +303,6 @@ public final class WorldEventManager {
 
     /** 按对局时间推进的事件时间表。 */
     private static void tickScheduledEvents(long currentTick, long elapsedSeconds) {
-        if (!sporeSurgeActive && !sporeSurgeScheduled && !sporeSurgeStopped
-                && elapsedSeconds >= SPORE_SURGE_MINUTE * 60L) {
-            sporeSurgeScheduled = true;
-            sporeSurgeStartTick = currentTick;
-            sporeSurgeActive = true;
-            triggerSporeSurge();
-        }
-
         if (!purificationRiftActive && !purificationRiftScheduled && !purificationRiftStopped
                 && elapsedSeconds >= PURIFICATION_RIFT_MINUTE * 60L) {
             purificationRiftScheduled = true;
@@ -390,13 +321,6 @@ public final class WorldEventManager {
             tryTriggerRandomEvent(currentTick);
         }
 
-        if (sporeSurgeActive && sporeSurgeStartTick > 0L
-                && (currentTick - sporeSurgeStartTick) / 20L >= SPORE_SURGE_DURATION_SECONDS) {
-            sporeSurgeActive = false;
-            sporeSurgeStartTick = 0L;
-            broadcast(Component.literal("§c[孢潮推进] §f孢潮已经退去。"));
-        }
-
         if (purificationRiftActive && safeBubbles.isEmpty()) {
             purificationRiftActive = false;
         }
@@ -406,20 +330,13 @@ public final class WorldEventManager {
     private static void tryTriggerRandomEvent(long currentTick) {
         if (RANDOM.nextDouble() > RANDOM_EVENT_CHANCE) return;
 
-        List<String> available = new ArrayList<>(4);
-        if (!sporeSurgeActive && !sporeSurgeStopped) available.add("spore_surge");
+        List<String> available = new ArrayList<>(2);
         if (!purificationRiftActive && !purificationRiftStopped) available.add("purification_rift");
         if (bountyTarget == null) available.add("bounty");
         if (available.isEmpty()) return;
 
         String selected = available.get(RANDOM.nextInt(available.size()));
         switch (selected) {
-            case "spore_surge" -> {
-                sporeSurgeStartTick = currentTick;
-                sporeSurgeActive = true;
-                triggerSporeSurge();
-                broadcast(Component.literal("§c[随机事件] §f孢潮推进突然袭来！"));
-            }
             case "purification_rift" -> {
                 triggerPurificationRift();
                 broadcast(Component.literal("§b[随机事件] §f净化裂隙突然开启！"));
@@ -432,81 +349,6 @@ public final class WorldEventManager {
             }
         }
         lastRandomEventTick = currentTick;
-    }
-
-    // ==================== 孢潮推进 ====================
-
-    private static void triggerSporeSurge() {
-        broadcast(Component.literal("§c[孢潮推进] §f感染精英正在涌入战场，注意脚下！"));
-
-        WorldBorder border = level.getWorldBorder();
-        if (border.getSize() <= 0.0D) return;
-
-        boolean sporeLoaded = ModList.get().isLoaded("spore");
-        if (!sporeLoaded) {
-            broadcast(Component.literal("§e[孢潮推进] §f未检测到 Fungal Infection: Spore，改用备用精英生物。"));
-        }
-
-        int spawnCount = SPORE_SURGE_ELITE_MIN + RANDOM.nextInt(SPORE_SURGE_ELITE_RANDOM);
-        for (int i = 0; i < spawnCount; i++) {
-            spawnElite(border, sporeLoaded);
-        }
-
-        // 事件开场补给：精英怪要来了，先给场上玩家一笔升华去买弹药和补给
-        for (ServerPlayer player : getSurvivalPlayers()) {
-            org.alku.life_contract.market.SublimationRewards.award(player,
-                    org.alku.life_contract.market.SublimationRewards.SPORE_SURGE_REWARD,
-                    "gui.life_contract.shop.reason.spore_surge");
-        }
-    }
-
-    private static void spawnElite(WorldBorder border, boolean sporeLoaded) {
-        if (level == null) return;
-
-        double halfSize = border.getSize() / 2.0D;
-        double x = border.getCenterX() + (RANDOM.nextDouble() * 2.0D - 1.0D) * halfSize;
-        double z = border.getCenterZ() + (RANDOM.nextDouble() * 2.0D - 1.0D) * halfSize;
-        double y = SurfaceFinder.findSurfaceY(level, (int) x, (int) z);
-
-        Entity entity = null;
-        if (sporeLoaded) {
-            String mobId = ELITE_MOB_IDS[RANDOM.nextInt(ELITE_MOB_IDS.length)];
-            entity = createEntity(mobId, level);
-        }
-        if (entity == null) {
-            EntityType<?> fallback = fallbackEntityType();
-            if (fallback == null) return;
-            entity = fallback.create(level);
-            if (entity instanceof LivingEntity living) {
-                living.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 600, 1, false, true));
-                living.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 600, 1, false, true));
-                living.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600, 0, false, true));
-            }
-        }
-        if (entity == null) return;
-
-        entity.moveTo(x, y, z, level.random.nextFloat() * 360.0F, 0.0F);
-        level.addFreshEntity(entity);
-        level.sendParticles(ParticleTypes.SPORE_BLOSSOM_AIR, x, y + 1.0D, z, 30, 1.0D, 1.0D, 1.0D, 0.1D);
-        level.playSound(null, x, y, z, SoundEvents.SPORE_BLOSSOM_BREAK, SoundSource.HOSTILE, 1.0F, 0.5F);
-    }
-
-    private static Entity createEntity(String mobId, ServerLevel targetLevel) {
-        try {
-            ResourceLocation id = ResourceLocation.parse(mobId);
-            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(id);
-            return type == null ? null : type.create(targetLevel);
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    private static EntityType<?> fallbackEntityType() {
-        EntityType<?>[] types = {
-            EntityType.ZOMBIE, EntityType.SKELETON, EntityType.SPIDER,
-            EntityType.ENDERMAN, EntityType.WITCH, EntityType.CREEPER
-        };
-        return types[RANDOM.nextInt(types.length)];
     }
 
     // ==================== 清道夫悬赏 ====================
@@ -751,8 +593,7 @@ public final class WorldEventManager {
         }
 
         // 只有可见状态发生变化时才发包，避免空转刷屏
-        String signature = GameEventManager.isGameActive() + "|" + isSporeSurgeActive() + "|"
-                + getSporeSurgeRemainingSeconds() + "|" + isPurificationRiftActive() + "|"
+        String signature = GameEventManager.isGameActive() + "|" + isPurificationRiftActive() + "|"
                 + getSafeBubbleRemainingSeconds() + "|" + bubbles.size() + "|" + isBountyActive() + "|"
                 + getBountyTargetName() + "|" + isEndgameOverloadActive();
         if (signature.equals(lastSyncSignature)) return;
@@ -760,8 +601,6 @@ public final class WorldEventManager {
 
         NetworkHandler.sendToAllPlayers(new EventSyncPayload(
             GameEventManager.isGameActive(),
-            isSporeSurgeActive(),
-            getSporeSurgeRemainingSeconds(),
             isPurificationRiftActive(),
             getSafeBubbleRemainingSeconds(),
             bubbles,

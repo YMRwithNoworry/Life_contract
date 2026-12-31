@@ -22,8 +22,7 @@ const network = read("src/main/java/org/alku/life_contract/NetworkHandler.java")
 const client = read("src/main/java/org/alku/life_contract/ClientDataStorage.java");
 const commands = read("src/main/java/org/alku/life_contract/ContractCommands.java");
 
-// 事件节奏：孢子潮第 5 分钟、净化裂隙第 9 分钟、每 2 次淘汰发悬赏、剩 3 人进入终局过载
-requireText(manager, "SPORE_SURGE_MINUTE = 5", "spore surge timing");
+// 事件节奏：净化裂隙第 9 分钟、每 2 次淘汰发悬赏、剩 3 人进入终局过载
 requireText(manager, "PURIFICATION_RIFT_MINUTE = 9", "purification rift timing");
 requireText(manager, "ENDGAME_PLAYER_COUNT = 3", "endgame overload player threshold");
 requireText(manager, "ELIMINATION_THRESHOLD = 2", "bounty elimination threshold");
@@ -32,18 +31,12 @@ requireText(manager, "SAFE_BUBBLE_RADIUS = 15.0D", "safe bubble radius");
 requireText(manager, "ENDGAME_BORDER_DAMAGE_MULTIPLIER = 2.0D", "border damage multiplier");
 
 // 固定时间点事件每局只触发一次
-requireText(manager, "private static boolean sporeSurgeScheduled;", "spore surge one-shot flag");
 requireText(manager, "private static boolean purificationRiftScheduled;", "rift one-shot flag");
 
 // 终局过载重写世界边界伤害
 requireText(manager, "event.getSource().is(DamageTypes.OUTSIDE_BORDER)", "border damage source check");
 requireText(manager, "event.setAmount(event.getAmount() * (float) ENDGAME_BORDER_DAMAGE_MULTIPLIER)",
   "border damage scaling");
-
-// 孢潮推进：随机精英 + spore 缺失时的备用精英
-requireText(manager, 'ModList.get().isLoaded("spore")', "spore mod detection");
-requireText(manager, "BuiltInRegistries.ENTITY_TYPE.get(id)", "elite entity lookup");
-requireText(manager, "fallbackEntityType()", "fallback elite");
 
 // 清道夫悬赏：全图发光标记 + 击杀奖励写进生命上限
 requireText(manager, "MobEffects.GLOWING", "bounty glow marker");
@@ -53,10 +46,10 @@ requireText(manager, "AttributeModifier.Operation.ADD_VALUE", "bounty max health
 requireText(manager, "refreshBubbleEffect(player, MobEffects.REGENERATION, 1)", "bubble regeneration");
 requireText(manager, "refreshBubbleEffect(player, MobEffects.SATURATION, 2)", "bubble saturation");
 
-// 孢子雨事件与「缓慢感染」效果已经移除，别被加回来
-for (const removed of ["sporeRain", "SPORE_RAIN", "孢子雨", "SLOW_INFECTION", "slow_infection"]) {
+// 孢潮推进、孢子雨与「缓慢感染」效果已经移除，别被加回来
+for (const removed of ["sporeSurge", "SporeSurge", "SPORE_SURGE", "spore_surge", "孢潮推进", "sporeRain", "SPORE_RAIN", "孢子雨", "SLOW_INFECTION", "slow_infection"]) {
   for (const [name, source] of [["WorldEventManager", manager], ["EventSyncPayload", payload],
-                                ["EventHUD", hud], ["ClientDataStorage", client]]) {
+                                ["EventHUD", hud], ["ClientDataStorage", client], ["ContractCommands", commands]]) {
     if (source.includes(removed)) {
       throw new Error(name + " still references the removed feature: " + removed);
     }
@@ -79,7 +72,7 @@ requireText(events, "WorldEventManager.reset()", "event manager reset hook");
 
 // 管理指令
 requireText(commands, 'Commands.literal("event")', "event command root");
-requireText(commands, "WorldEventManager.forceTriggerSporeSurge(level)", "force trigger command");
+requireText(commands, "WorldEventManager.forceTriggerPurificationRift(level)", "force trigger command");
 requireText(commands, "WorldEventManager.stopPurificationRift()", "stop event command");
 
 console.log("World event verification passed.");

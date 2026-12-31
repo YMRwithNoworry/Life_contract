@@ -55,8 +55,6 @@ public final class EventHUD {
     public static void update(EventSyncPayload payload) {
         ClientDataStorage.setEventData(
                 payload.gameActive(),
-                payload.sporeSurgeActive(),
-                payload.sporeSurgeRemaining(),
                 payload.purificationRiftActive(),
                 payload.safeBubbleRemaining(),
                 payload.bubbles(),
@@ -100,12 +98,6 @@ public final class EventHUD {
         boolean hasAnyEvent = false;
 
         addLine(lines, minecraft, "§6== 游戏事件 ==", LINE_HEIGHT + 2);
-
-        if (ClientDataStorage.isSporeSurgeActive()) {
-            hasAnyEvent = true;
-            addEvent(lines, minecraft, "§c[孢潮推进]",
-                    "  §f剩余: §e" + ClientDataStorage.getSporeSurgeRemaining() + "秒");
-        }
 
         if (ClientDataStorage.isPurificationRiftActive()) {
             hasAnyEvent = true;

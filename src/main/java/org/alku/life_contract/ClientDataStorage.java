@@ -25,8 +25,6 @@ public class ClientDataStorage {
 
     // ===== 游戏事件状态（由 EventSyncPayload 同步）=====
     private static boolean gameActive = false;
-    private static boolean sporeSurgeActive = false;
-    private static int sporeSurgeRemaining = 0;
     private static boolean purificationRiftActive = false;
     private static int safeBubbleRemaining = 0;
     private static final List<int[]> bubblePositions = new ArrayList<>();
@@ -201,13 +199,11 @@ public class ClientDataStorage {
     /**
      * 接收服务端的事件同步包，刷新事件 HUD 与安全气泡渲染所需的数据。
      */
-    public static void setEventData(boolean gameActive, boolean sporeSurgeActive, int sporeSurgeRemaining,
+    public static void setEventData(boolean gameActive,
                                     boolean purificationRiftActive, int safeBubbleRemaining,
                                     List<?> bubbles,
                                     boolean bountyActive, String bountyTargetName, boolean endgameOverloadActive) {
         ClientDataStorage.gameActive = gameActive;
-        ClientDataStorage.sporeSurgeActive = sporeSurgeActive;
-        ClientDataStorage.sporeSurgeRemaining = sporeSurgeRemaining;
         ClientDataStorage.purificationRiftActive = purificationRiftActive;
         ClientDataStorage.safeBubbleRemaining = safeBubbleRemaining;
 
@@ -227,10 +223,6 @@ public class ClientDataStorage {
     }
 
     public static boolean isGameActive() { return gameActive; }
-
-    public static boolean isSporeSurgeActive() { return sporeSurgeActive; }
-
-    public static int getSporeSurgeRemaining() { return sporeSurgeRemaining; }
 
     public static boolean isPurificationRiftActive() { return purificationRiftActive; }
 
