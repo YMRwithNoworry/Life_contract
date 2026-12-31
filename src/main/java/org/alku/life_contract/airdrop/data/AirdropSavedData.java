@@ -80,11 +80,12 @@ public class AirdropSavedData extends SavedData {
     }
 
     public NonNullList<ItemStack> getRandomPool() {
-        if (lootPools.isEmpty())
-            return NonNullList.withSize(27, ItemStack.EMPTY);
-        String[] keys = lootPools.keySet().toArray(new String[0]);
-        String randomKey = keys[new Random().nextInt(keys.length)];
-        return lootPools.get(randomKey);
+        // 每个非空自定义池与每套内置方案各占一个抽签名额。
+        var custom = lootPools.values().stream()
+                .filter(pool -> pool.stream().anyMatch(stack -> !stack.isEmpty()))
+                .toList();
+        int choice = java.util.concurrent.ThreadLocalRandom.current().nextInt(custom.size() + AirdropKits.count());
+        return choice < custom.size() ? custom.get(choice) : AirdropKits.create(choice - custom.size());
     }
 
     public void setRange(AABB box) {
