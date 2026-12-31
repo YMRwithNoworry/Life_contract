@@ -99,7 +99,6 @@ side="BOTH"
 [[dependencies.${mod_id}]]
 modId="caerula_arbor"
 type="optional"
-versionRange="[0.11.0,)"
 ordering="AFTER"
 side="BOTH"
 
