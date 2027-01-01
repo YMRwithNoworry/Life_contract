@@ -117,7 +117,7 @@ public final class GameEventManager {
         BlockPos borderCenter = BlockPos.containing(borderCenterX, 0.0D, borderCenterZ);
         BorderManager.startGameBorder(gameLevel, borderCenterX, borderCenterZ);
         relocateParticipantsInsideBorder(gameLevel, centerX, centerZ, borderCenter);
-        WorldEventManager.startGame(gameLevel, gameStartPlayerIds.size());
+        WorldEventManager.startGame(gameLevel);
         org.alku.life_contract.WaypointSync.broadcast();
         syncToAllClients();
         int borderSize = (int) BorderManager.GAME_BORDER_INITIAL_SIZE;

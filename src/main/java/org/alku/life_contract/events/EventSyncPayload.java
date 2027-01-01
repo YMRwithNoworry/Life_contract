@@ -16,7 +16,7 @@ import java.util.List;
  */
 public record EventSyncPayload(boolean gameActive,
                                boolean purificationRiftActive, int safeBubbleRemaining, List<Bubble> bubbles,
-                               boolean endgameOverloadActive, Bounty bounty)
+                               Bounty bounty)
         implements CustomPacketPayload {
 
     public record Bounty(String name, int seconds, ResourceLocation dimension, BlockPos position) {}
@@ -35,9 +35,13 @@ public record EventSyncPayload(boolean gameActive,
                 buffer.readBoolean(),
                 buffer.readVarInt(),
                 readBubbles(buffer),
-                buffer.readBoolean(),
-                buffer.readNullable(buf -> new Bounty(buf.readUtf(32), buf.readVarInt(),
-                        buf.readResourceLocation(), buf.readBlockPos())));
+                readBounty(buffer));
+    }
+
+    private static Bounty readBounty(FriendlyByteBuf buffer) {
+        buffer.readBoolean(); // 协议 v3 保留位
+        return buffer.readNullable(buf -> new Bounty(buf.readUtf(32), buf.readVarInt(),
+                buf.readResourceLocation(), buf.readBlockPos()));
     }
 
     private static List<Bubble> readBubbles(FriendlyByteBuf buffer) {
@@ -65,7 +69,7 @@ public record EventSyncPayload(boolean gameActive,
             buffer.writeVarInt(bubble.colorIndex());
         }
 
-        buffer.writeBoolean(endgameOverloadActive);
+        buffer.writeBoolean(false); // 协议 v3 保留位
         buffer.writeNullable(bounty, (buf, target) -> {
             buf.writeUtf(target.name(), 32);
             buf.writeVarInt(target.seconds());

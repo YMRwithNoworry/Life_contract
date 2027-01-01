@@ -354,16 +354,10 @@ public class ContractCommands {
                                         Component.literal("§b[游戏事件] §f已强制触发 §e净化裂隙§f。"), true);
                                 return 1;
                         }
-                        case "endgame_overload" -> {
-                                org.alku.life_contract.events.WorldEventManager.forceTriggerEndgameOverload(level);
-                                context.getSource().sendSuccess(() ->
-                                        Component.literal("§4[游戏事件] §f已强制触发 §e终局过载§f。"), true);
-                                return 1;
-                        }
                         default -> {
                                 context.getSource().sendFailure(Component.literal("§c未知事件: " + eventName));
                                 context.getSource().sendSuccess(() ->
-                                        Component.literal("§7可用事件: bounty, purification_rift, endgame_overload"), false);
+                                        Component.literal("§7可用事件: bounty, purification_rift"), false);
                                 return 0;
                         }
                 }
@@ -373,11 +367,10 @@ public class ContractCommands {
                 switch (eventName.toLowerCase()) {
                         case "bounty" -> org.alku.life_contract.events.WorldEventManager.stopBounty();
                         case "purification_rift" -> org.alku.life_contract.events.WorldEventManager.stopPurificationRift();
-                        case "endgame_overload" -> org.alku.life_contract.events.WorldEventManager.stopEndgameOverload();
                         default -> {
                                 context.getSource().sendFailure(Component.literal("§c未知事件: " + eventName));
                                 context.getSource().sendSuccess(() ->
-                                        Component.literal("§7可用事件: bounty, purification_rift, endgame_overload"), false);
+                                        Component.literal("§7可用事件: bounty, purification_rift"), false);
                                 return 0;
                         }
                 }

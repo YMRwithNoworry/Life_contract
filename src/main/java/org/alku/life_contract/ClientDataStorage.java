@@ -28,7 +28,6 @@ public class ClientDataStorage {
     private static boolean purificationRiftActive = false;
     private static int safeBubbleRemaining = 0;
     private static final List<int[]> bubblePositions = new ArrayList<>();
-    private static boolean endgameOverloadActive = false;
 
     // ===== 本局关键坐标（由 PacketSyncWaypoints 同步）=====
     private static boolean waypointsActive = false;
@@ -199,8 +198,7 @@ public class ClientDataStorage {
      */
     public static void setEventData(boolean gameActive,
                                     boolean purificationRiftActive, int safeBubbleRemaining,
-                                    List<?> bubbles,
-                                    boolean endgameOverloadActive) {
+                                    List<?> bubbles) {
         ClientDataStorage.gameActive = gameActive;
         ClientDataStorage.purificationRiftActive = purificationRiftActive;
         ClientDataStorage.safeBubbleRemaining = safeBubbleRemaining;
@@ -215,7 +213,6 @@ public class ClientDataStorage {
             }
         }
 
-        ClientDataStorage.endgameOverloadActive = endgameOverloadActive;
     }
 
     public static boolean isGameActive() { return gameActive; }
@@ -226,7 +223,6 @@ public class ClientDataStorage {
 
     public static List<int[]> getBubblePositions() { return bubblePositions; }
 
-    public static boolean isEndgameOverloadActive() { return endgameOverloadActive; }
 
     public static void setWaypoints(boolean active, int portalX, int portalY, int portalZ,
                                     boolean portalActivated, int borderCenterX, int borderCenterZ) {

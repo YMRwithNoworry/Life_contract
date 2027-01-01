@@ -50,7 +50,7 @@ public final class EventHUD {
         bounty = null;
         cachedStatusLines = List.of();
         lastStatusRefreshTick = -1000;
-        ClientDataStorage.setEventData(false, false, 0, List.of(), false);
+        ClientDataStorage.setEventData(false, false, 0, List.of());
     }
 
     private EventHUD() {
@@ -72,8 +72,7 @@ public final class EventHUD {
                 payload.gameActive(),
                 payload.purificationRiftActive(),
                 payload.safeBubbleRemaining(),
-                payload.bubbles(),
-                payload.endgameOverloadActive());
+                payload.bubbles());
     }
 
     @SubscribeEvent
@@ -143,11 +142,6 @@ public final class EventHUD {
                     index++;
                 }
             }
-        }
-
-        if (ClientDataStorage.isEndgameOverloadActive()) {
-            hasAnyEvent = true;
-            addEvent(lines, minecraft, "§4[终局过载]", "  §f状态: §c永久");
         }
 
         if (!hasAnyEvent) {

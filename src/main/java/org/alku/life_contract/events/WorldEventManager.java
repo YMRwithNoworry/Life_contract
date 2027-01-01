@@ -6,7 +6,6 @@ import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -19,7 +18,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.alku.life_contract.Life_contract;
 import org.alku.life_contract.PerfProfiler;
@@ -39,7 +37,7 @@ import java.util.Map;
  * 游戏事件系统（对应 `杂物/table-7b913f6a-5239-449c-947d-9da551655309.csv` 的设计）：
  * <ul>
  *     <li>净化裂隙：第 9 分钟生成 3 个安全气泡，泡内玩家持续获得生命回复与饱和</li>
- *     <li>终局过载：剩 3 人时缩圈伤害 +100%</li>
+ *     <li>清道夫悬赏：限时 5 分钟追踪并击杀指定玩家</li>
  * </ul>
  * 事件随对局进行，暂停游戏时同步暂停。
  */
@@ -47,7 +45,6 @@ import java.util.Map;
 public final class WorldEventManager {
 
     private static final int PURIFICATION_RIFT_MINUTE = 9;
-    private static final int ENDGAME_PLAYER_COUNT = 3;
 
     private static final int SAFE_BUBBLE_COUNT = 3;
     private static final double SAFE_BUBBLE_RADIUS = 15.0D;
@@ -57,22 +54,18 @@ public final class WorldEventManager {
     private static final int RANDOM_EVENT_MIN_INTERVAL = 300;
     private static final double RANDOM_EVENT_CHANCE = 0.3D;
 
-    /** 缩圈伤害倍率：终局过载下 2.0 表示 +100%。 */
-    private static final double ENDGAME_BORDER_DAMAGE_MULTIPLIER = 2.0D;
-
     private static final int BUBBLE_EFFECT_DURATION_TICKS = 60;
     private static final int BUBBLE_EFFECT_REFRESH_MARGIN_TICKS = 20;
     private static final int BUBBLE_OUTLINE_INTERVAL_TICKS = 8;
 
     private static final String[] EVENT_NAMES = {
-        "bounty", "purification_rift", "endgame_overload"
+        "bounty", "purification_rift"
     };
 
     private static final Random RANDOM = new Random();
 
     private static boolean active;
     private static ServerLevel level;
-    private static int initialPlayerCount;
     private static ScavengerBounty bounty;
     private static int eliminations;
     private static final Map<UUID, Integer> kills = new HashMap<>();
@@ -81,9 +74,6 @@ public final class WorldEventManager {
     private static boolean purificationRiftActive;
     private static boolean purificationRiftScheduled;
     private static boolean purificationRiftStopped;
-
-    private static boolean endgameOverloadActive;
-    private static boolean endgameOverloadStopped;
 
     private static final List<SafeBubble> safeBubbles = new ArrayList<>();
 
@@ -124,18 +114,14 @@ public final class WorldEventManager {
     // ==================== 生命周期 ====================
 
     /** 对局开始时清空上一局的事件状态。 */
-    public static void startGame(ServerLevel gameLevel, int participantCount) {
+    public static void startGame(ServerLevel gameLevel) {
         resetBounties();
         active = true;
         level = gameLevel;
-        initialPlayerCount = participantCount;
 
         purificationRiftActive = false;
         purificationRiftScheduled = false;
         purificationRiftStopped = false;
-
-        endgameOverloadActive = false;
-        endgameOverloadStopped = false;
 
         safeBubbles.clear();
         lastRandomEventTick = -1L;
@@ -148,8 +134,6 @@ public final class WorldEventManager {
         purificationRiftActive = false;
         purificationRiftScheduled = false;
         purificationRiftStopped = false;
-        endgameOverloadActive = false;
-        endgameOverloadStopped = false;
         safeBubbles.clear();
         lastRandomEventTick = -1L;
         lastSync = null;
@@ -177,10 +161,6 @@ public final class WorldEventManager {
         return Collections.unmodifiableList(safeBubbles);
     }
 
-    public static boolean isEndgameOverloadActive() {
-        return endgameOverloadActive;
-    }
-
     // ==================== 事件触发（管理指令可调用） ====================
 
     public static void forceTriggerPurificationRift(ServerLevel targetLevel) {
@@ -191,25 +171,11 @@ public final class WorldEventManager {
         syncToClients();
     }
 
-    public static void forceTriggerEndgameOverload(ServerLevel targetLevel) {
-        level = targetLevel;
-        endgameOverloadStopped = false;
-        triggerEndgameOverload();
-        syncToClients();
-    }
-
     public static void stopPurificationRift() {
         purificationRiftActive = false;
         purificationRiftStopped = true;
         safeBubbles.clear();
         broadcast(Component.literal("§a[游戏事件] §f净化裂隙已停止。"));
-        syncToClients();
-    }
-
-    public static void stopEndgameOverload() {
-        endgameOverloadActive = false;
-        endgameOverloadStopped = true;
-        broadcast(Component.literal("§a[游戏事件] §f终局过载已停止。"));
         syncToClients();
     }
 
@@ -263,13 +229,6 @@ public final class WorldEventManager {
                 && elapsedSeconds >= PURIFICATION_RIFT_MINUTE * 60L) {
             purificationRiftScheduled = true;
             triggerPurificationRift();
-        }
-
-        if (!endgameOverloadActive && !endgameOverloadStopped && initialPlayerCount > ENDGAME_PLAYER_COUNT) {
-            int survivors = getSurvivalPlayers().size();
-            if (survivors > 0 && survivors <= ENDGAME_PLAYER_COUNT) {
-                triggerEndgameOverload();
-            }
         }
 
         if (elapsedSeconds > 0 && currentTick % RANDOM_EVENT_CHECK_INTERVAL == 0
@@ -489,29 +448,7 @@ public final class WorldEventManager {
         return particles[Math.floorMod(colorIndex, particles.length)];
     }
 
-    // ==================== 终局过载 ====================
-
-    private static void triggerEndgameOverload() {
-        endgameOverloadActive = true;
-        broadcast(Component.literal("§4[终局过载] §f只剩 3 人！缩圈伤害 +100%！"));
-    }
-
-    /** 终局过载期间，世界边界造成的伤害翻倍。 */
-    @SubscribeEvent
-    public static void onBorderDamage(LivingIncomingDamageEvent event) {
-        if (!active || !endgameOverloadActive) return;
-        if (!event.getSource().is(DamageTypes.OUTSIDE_BORDER)) return;
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (!GameEventManager.isPlayerPartOfGame(player.getUUID())) return;
-        event.setAmount(event.getAmount() * (float) ENDGAME_BORDER_DAMAGE_MULTIPLIER);
-    }
-
     // ==================== 工具方法 ====================
-
-    private static List<ServerPlayer> getSurvivalPlayers() {
-        if (level == null) return new ArrayList<>();
-        return level.getPlayers(WorldEventManager::isActiveGamePlayer);
-    }
 
     private static boolean isActiveGamePlayer(ServerPlayer player) {
         GameType gameType = player.gameMode.getGameModeForPlayer();
@@ -543,7 +480,7 @@ public final class WorldEventManager {
             isPurificationRiftActive(),
             getSafeBubbleRemainingSeconds(),
             bubbles,
-            isEndgameOverloadActive(), mark);
+            mark);
         if (payload.equals(lastSync)) return;
         lastSync = payload;
         NetworkHandler.sendToAllPlayers(payload);
