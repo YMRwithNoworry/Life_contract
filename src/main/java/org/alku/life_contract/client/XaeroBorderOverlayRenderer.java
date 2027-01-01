@@ -9,52 +9,118 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.util.Mth;
-import net.minecraft.world.level.border.WorldBorder;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import org.alku.life_contract.ClientDataStorage;
+import org.alku.life_contract.airdrop.network.AirdropTrackClientHandler;
 import org.joml.Matrix4f;
+import xaero.common.HudMod;
+import xaero.common.minimap.MinimapProcessor;
+import xaero.hud.entity.EntityUtils;
+import xaero.hud.gui.util.GuiUtils;
+import xaero.hud.minimap.common.config.option.MinimapProfiledConfigOptions;
 import xaero.hud.minimap.config.util.MinimapConfigClientUtils;
-import xaero.hud.minimap.module.MinimapSession;
-import xaero.hud.render.module.ModuleRenderContext;
 
 public final class XaeroBorderOverlayRenderer {
-    private static final int COLOR = 0xFFFF3B30;
-    /** 短于该长度的线段不会写入顶点，绘制前必须先排除，否则缓冲区为空会导致提交时抛异常。 */
     private static final double MIN_SEGMENT_LENGTH = 0.01;
 
     private XaeroBorderOverlayRenderer() {}
 
-    public static void render(MinimapSession session, ModuleRenderContext context, GuiGraphics graphics, float partialTick) {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null || minecraft.player == null || context.w <= 0 || context.h <= 0) return;
+    public static void render(MinimapProcessor processor, GuiGraphics graphics, int x, int y,
+                              double screenScale, float partialTick) {
+        var mc = Minecraft.getInstance();
+        var camera = mc.getCameraEntity();
+        if (mc.level == null || camera == null || mc.options.hideGui) return;
+        var config = HudMod.INSTANCE.getHudConfigs().getClientConfigManager();
+        int shape = config.getEffective(MinimapProfiledConfigOptions.SHAPE);
+        int size = processor.getMinimapSize() / 2;
+        double scale = GuiUtils.getMinimapScale(config) / screenScale;
+        boolean north = MinimapConfigClientUtils.getEffectiveNorthLocked(size, shape);
+        double yaw = north ? Math.PI : Math.toRadians(mc.gameRenderer.getMainCamera().getYRot());
+        // Xaero 的地图纹理按半尺寸绘制，四周各有 9 像素的装饰边距。
+        double centerX = ((int) (x / scale) + 9 + size / 2.0) * scale;
+        double centerY = ((int) (y / scale) + 9 + size / 2.0) * scale;
+        View view = new View(EntityUtils.getEntityX(camera, partialTick), EntityUtils.getEntityZ(camera, partialTick),
+                processor.getMinimapZoom() * scale / 2, Math.sin(yaw), Math.cos(yaw),
+                centerX, centerY, (size / 2.0 - 2) * scale, shape == 1);
 
-        WorldBorder border = minecraft.level.getWorldBorder();
-        double zoom = session.getProcessor().getMinimapZoom();
-        double playerX = Mth.lerp(partialTick, minecraft.player.xOld, minecraft.player.getX());
-        double playerZ = Mth.lerp(partialTick, minecraft.player.zOld, minecraft.player.getZ());
-        boolean northLocked = MinimapConfigClientUtils.getEffectiveNorthLocked(context.w, session.getConfiguredWidth());
-        double angle = northLocked ? Math.PI / 2.0 : Math.toRadians(minecraft.player.getViewYRot(partialTick) + 90.0F);
-        double sin = Math.sin(angle);
-        double cos = Math.cos(angle);
-        double centerX = context.x + context.w / 2.0;
-        double centerY = context.y + context.h / 2.0;
+        var border = mc.level.getWorldBorder();
+        drawBorder(graphics, view, border.getCenterX(), border.getCenterZ(), border.getSize(), 0xFFFF493F);
+        double next = BorderStatusHUD.predictedSize();
+        if (next > 0 && Math.abs(next - border.getSize()) > 0.1) {
+            drawBorder(graphics, view, border.getCenterX(), border.getCenterZ(), next, 0xFF45F6DD);
+        }
 
+        var drops = AirdropTrackClientHandler.getTarget().drops();
+        boolean portal = mc.level.dimension() == Level.OVERWORLD && ClientDataStorage.hasWaypoints();
+        if (!portal && drops.isEmpty()) return;
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 205);
+        for (long pos : drops) {
+            Point point = view.marker(ChunkPos.getX(pos) + 0.5, ChunkPos.getZ(pos) + 0.5);
+            drawDrop(graphics, (int) Math.round(point.x), (int) Math.round(point.y));
+        }
+        if (portal) {
+            Point point = view.marker(ClientDataStorage.getPortalX() + 0.5, ClientDataStorage.getPortalZ() + 0.5);
+            drawEye(graphics, (int) Math.round(point.x), (int) Math.round(point.y));
+        }
+        graphics.pose().popPose();
+    }
+
+    private record View(double originX, double originZ, double zoom, double sin, double cos,
+                        double cx, double cy, double radius, boolean round) {
+        Point project(double x, double z) {
+            double dx = (x - originX) * zoom;
+            double dz = (z - originZ) * zoom;
+            return new Point(cx - cos * dx - sin * dz, cy + sin * dx - cos * dz);
+        }
+
+        Point marker(double x, double z) {
+            Point point = project(x, z);
+            double dx = point.x - cx;
+            double dy = point.y - cy;
+            double extent = round ? Math.hypot(dx, dy) : Math.max(Math.abs(dx), Math.abs(dy));
+            double limit = Math.max(0, radius - 8);
+            if (extent <= limit) return point;
+            return new Point(cx + dx * limit / extent, cy + dy * limit / extent);
+        }
+    }
+
+    private static void drawEye(GuiGraphics g, int x, int y) {
+        g.fill(x - 6, y - 2, x + 6, y + 2, 0xFF200E36);
+        g.fill(x - 4, y - 4, x + 4, y + 4, 0xFF200E36);
+        g.fill(x - 5, y - 1, x + 5, y + 1, 0xFFC87BFF);
+        g.fill(x - 3, y - 3, x + 3, y + 3, 0xFFC87BFF);
+        g.fill(x - 2, y - 2, x + 2, y + 2, 0xFF86FFE9);
+        g.fill(x - 1, y - 2, x + 1, y + 2, 0xFF180E32);
+    }
+
+    private static void drawDrop(GuiGraphics g, int x, int y) {
+        g.fill(x - 5, y - 4, x + 5, y, 0xFF32200C);
+        g.fill(x - 3, y - 5, x + 3, y - 3, 0xFF32200C);
+        g.fill(x - 4, y - 3, x + 4, y - 1, 0xFFFFBE35);
+        g.fill(x - 2, y - 4, x + 2, y - 1, 0xFFFFF1AD);
+        g.fill(x - 3, y, x - 2, y + 2, 0xFFFFFFFF);
+        g.fill(x + 2, y, x + 3, y + 2, 0xFFFFFFFF);
+        g.fill(x - 3, y + 1, x + 3, y + 6, 0xFF32200C);
+        g.fill(x - 2, y + 2, x + 2, y + 5, 0xFFFFAA21);
+    }
+
+    private static void drawBorder(GuiGraphics graphics, View view, double x, double z, double size, int color) {
+        double half = size / 2;
         Point[] corners = {
-            project(border.getMinX(), border.getMinZ(), playerX, playerZ, zoom, sin, cos, centerX, centerY),
-            project(border.getMaxX(), border.getMinZ(), playerX, playerZ, zoom, sin, cos, centerX, centerY),
-            project(border.getMaxX(), border.getMaxZ(), playerX, playerZ, zoom, sin, cos, centerX, centerY),
-            project(border.getMinX(), border.getMaxZ(), playerX, playerZ, zoom, sin, cos, centerX, centerY)
+            view.project(x - half, z - half), view.project(x + half, z - half),
+            view.project(x + half, z + half), view.project(x - half, z + half)
         };
-
-        // 先把四条边裁剪出来。世界边界绝大多数时候远在雷达可视范围之外，
-        // 全部被裁掉时就直接返回，连渲染状态切换与顶点缓冲都不必做。
-        double left = context.x;
-        double top = context.y;
-        double right = context.x + context.w;
-        double bottom = context.y + context.h;
+        double left = view.cx - view.radius;
+        double top = view.cy - view.radius;
+        double right = view.cx + view.radius;
+        double bottom = view.cy + view.radius;
         Point[][] segments = new Point[4][];
         boolean anyVisible = false;
         for (int i = 0; i < 4; i++) {
-            segments[i] = clip(corners[i], corners[(i + 1) % 4], left, top, right, bottom);
+            segments[i] = view.round ? clipCircle(corners[i], corners[(i + 1) % 4], view)
+                    : clip(corners[i], corners[(i + 1) % 4], left, top, right, bottom);
             // 退化的线段在 addSegment 里会被跳过、一个顶点都不会写，
             // 所以这里必须用同一个判定条件，避免出现“判定可见但缓冲区为空”的情况：
             // 那会让 BufferBuilder.buildOrThrow() 抛 IllegalStateException 崩掉客户端。
@@ -66,7 +132,7 @@ public final class XaeroBorderOverlayRenderer {
             return;
         }
 
-        graphics.enableScissor(context.x, context.y, context.x + context.w, context.y + context.h);
+        graphics.enableScissor((int) left, (int) top, (int) Math.ceil(right), (int) Math.ceil(bottom));
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
@@ -74,7 +140,7 @@ public final class XaeroBorderOverlayRenderer {
         BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         for (Point[] segment : segments) {
             if (segment != null) {
-                addSegment(buffer, matrix, segment);
+                addSegment(buffer, matrix, segment, color);
             }
         }
         BufferUploader.drawWithShader(buffer.buildOrThrow());
@@ -82,33 +148,42 @@ public final class XaeroBorderOverlayRenderer {
         graphics.disableScissor();
     }
 
-    private static Point project(double x, double z, double playerX, double playerZ, double zoom,
-                                 double sin, double cos, double centerX, double centerY) {
-        double dx = (x - playerX) * zoom;
-        double dz = (z - playerZ) * zoom;
-        return new Point(centerX + sin * dx - cos * dz, centerY + cos * dx + sin * dz);
-    }
-
     /** 把已经裁剪好的线段画成一条带粗细的四边形。 */
-    private static void addSegment(BufferBuilder buffer, Matrix4f matrix, Point[] clipped) {
+    private static void addSegment(BufferBuilder buffer, Matrix4f matrix, Point[] clipped, int color) {
         double dx = clipped[1].x - clipped[0].x;
         double dy = clipped[1].y - clipped[0].y;
         double length = Math.hypot(dx, dy);
         if (length < MIN_SEGMENT_LENGTH) return;
         double nx = -dy / length;
         double ny = dx / length;
-        vertex(buffer, matrix, clipped[0].x + nx, clipped[0].y + ny);
-        vertex(buffer, matrix, clipped[0].x - nx, clipped[0].y - ny);
-        vertex(buffer, matrix, clipped[1].x - nx, clipped[1].y - ny);
-        vertex(buffer, matrix, clipped[1].x + nx, clipped[1].y + ny);
+        vertex(buffer, matrix, clipped[0].x + nx, clipped[0].y + ny, color);
+        vertex(buffer, matrix, clipped[0].x - nx, clipped[0].y - ny, color);
+        vertex(buffer, matrix, clipped[1].x - nx, clipped[1].y - ny, color);
+        vertex(buffer, matrix, clipped[1].x + nx, clipped[1].y + ny, color);
     }
 
-    private static void vertex(BufferBuilder buffer, Matrix4f matrix, double x, double y) {
-        buffer.addVertex(matrix, (float) x, (float) y, 200.0F).setColor(COLOR);
+    private static void vertex(BufferBuilder buffer, Matrix4f matrix, double x, double y, int color) {
+        buffer.addVertex(matrix, (float) x, (float) y, 200.0F).setColor(color);
     }
 
     private static double segmentLength(Point[] clipped) {
         return Math.hypot(clipped[1].x - clipped[0].x, clipped[1].y - clipped[0].y);
+    }
+
+    private static Point[] clipCircle(Point a, Point b, View view) {
+        double dx = b.x - a.x, dy = b.y - a.y;
+        double length = Math.hypot(dx, dy);
+        if (length < MIN_SEGMENT_LENGTH) return null;
+        dx /= length;
+        dy /= length;
+        double along = (view.cx - a.x) * dx + (view.cy - a.y) * dy;
+        double offset = (view.cx - a.x) * dy - (view.cy - a.y) * dx;
+        if (Math.abs(offset) >= view.radius) return null;
+        double span = Math.sqrt(view.radius * view.radius - offset * offset);
+        double start = Math.max(0, along - span), end = Math.min(length, along + span);
+        if (start >= end) return null;
+        return new Point[]{new Point(a.x + dx * start, a.y + dy * start),
+                new Point(a.x + dx * end, a.y + dy * end)};
     }
 
     private static Point[] clip(Point a, Point b, double left, double top, double right, double bottom) {

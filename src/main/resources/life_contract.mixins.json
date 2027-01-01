@@ -13,11 +13,14 @@
     "InventoryStackSizeMixin",
     "ItemStackCountMixin",
     "ItemStackNetworkCountMixin",
-    "FTBUltimineMixin",
-    "XaeroMinimapRendererMixin",
-    "XaeroRadarStateUpdaterMixin"
+    "FTBUltimineMixin"
   ],
   "client": [
+    "XaeroMinimapRendererMixin",
+    "XaeroRadarStateUpdaterMixin",
+    "XaeroConfigMixin",
+    "XaeroOptionMixin",
+    "XaeroInfoMixin",
     "MultiPlayerGameModeBorderMixin"
   ],
   "injectors": {

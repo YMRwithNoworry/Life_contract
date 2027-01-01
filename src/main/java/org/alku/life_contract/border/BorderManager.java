@@ -297,7 +297,7 @@ public class BorderManager {
         }
         org.alku.life_contract.NetworkHandler.sendToPlayer(player,
                 new BorderStatusPayload(true, inside, inside ? "" : directionTo(dx, dz),
-                        inside ? 0 : (int) Math.ceil(distance), dirX, dirZ));
+                        inside ? 0 : (int) Math.ceil(distance), dirX, dirZ, predictedSize));
     }
 
     private static String directionTo(double dx, double dz) {

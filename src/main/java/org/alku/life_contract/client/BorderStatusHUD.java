@@ -51,6 +51,11 @@ public final class BorderStatusHUD {
     private static int distance;
     private static float dirX;
     private static float dirZ;
+    private static double predictedSize;
+
+    static double predictedSize() {
+        return active ? predictedSize : 0;
+    }
 
     private BorderStatusHUD() {
     }
@@ -67,6 +72,7 @@ public final class BorderStatusHUD {
         distance = payload.distance();
         dirX = payload.dirX();
         dirZ = payload.dirZ();
+        predictedSize = payload.predictedSize();
     }
 
     public static boolean isBorderStatusActive() {

@@ -111,7 +111,7 @@
   "gui.life_contract.tutorial.border.action": "沿箭头返回安全区",
   "gui.life_contract.tutorial.border.before": "圈外 32 格",
   "gui.life_contract.tutorial.border.after": "已进圈",
-  "gui.life_contract.tutorial.border.result": "箭头越红越紧急。装有 Xaero 时，小地图红线也会画出边界。提前进圈可以避开缩圈伤害。",
+  "gui.life_contract.tutorial.border.result": "箭头越红越紧急。小地图红线是当前边界，青线是下一圈。紫色眼睛标记末地传送门，金色降落伞标记空投。",
   "gui.life_contract.tutorial.events.title": "读懂右上角事件",
   "gui.life_contract.tutorial.events.body": "右上角显示事件和倒计时。出现净化裂隙时，对照坐标找彩色气泡。",
   "gui.life_contract.tutorial.events.action": "进入净化气泡",

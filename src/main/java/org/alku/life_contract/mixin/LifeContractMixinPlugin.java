@@ -7,16 +7,23 @@ import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 public final class LifeContractMixinPlugin implements IMixinConfigPlugin {
-    private static final String XAERO_MIXIN = "org.alku.life_contract.mixin.XaeroMinimapRendererMixin";
-    private static final String XAERO_RADAR_MIXIN = "org.alku.life_contract.mixin.XaeroRadarStateUpdaterMixin";
     private static final String ULTIMINE_MIXIN = "org.alku.life_contract.mixin.FTBUltimineMixin";
     private static final String BORDER_WEAVER_MIXIN = "org.alku.life_contract.mixin.BorderWeaverEventHandlerMixin";
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (!XAERO_MIXIN.equals(mixinClassName)
-                && !XAERO_RADAR_MIXIN.equals(mixinClassName)
-                && !ULTIMINE_MIXIN.equals(mixinClassName)
+        if (mixinClassName.startsWith("org.alku.life_contract.mixin.Xaero")) {
+            // 只查字节码，避免在 Mixin 准备阶段提前加载目标类。
+            var provider = org.spongepowered.asm.service.MixinService.getService().getBytecodeProvider();
+            try {
+                provider.getClassNode("xaero.hud.minimap.module.MinimapSession", false);
+                provider.getClassNode(targetClassName, false);
+                return true;
+            } catch (ClassNotFoundException | java.io.IOException ignored) {
+                return false;
+            }
+        }
+        if (!ULTIMINE_MIXIN.equals(mixinClassName)
                 && !BORDER_WEAVER_MIXIN.equals(mixinClassName)) {
             return true;
         }

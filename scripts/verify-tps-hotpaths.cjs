@@ -122,11 +122,10 @@ requireText(mutation, "private static final float[] BLADE_BONUS", "blade bonus c
 forbidText(mutation, "float[] bonus={", "per-event array allocation");
 requireText(mutation, "if (lv <= 0 || lv >= BLADE_BONUS.length) return;", "skip zero-level damage adjust");
 
-// 13) 雷达屏蔽敌方玩家时，本地队伍 ID 按 tick 缓存
+// 13) 雷达直接过滤所有玩家，避免逐实体查队伍
 const radarMixin = read("src/main/java/org/alku/life_contract/mixin/XaeroRadarStateUpdaterMixin.java");
-requireText(radarMixin, "lifeContract$localTeamTick", "radar local team cache tick");
-requireText(radarMixin, "lifeContract$localTeamId", "radar local team cache value");
-requireText(radarMixin, "localPlayer.tickCount != lifeContract$localTeamTick", "radar cache refresh check");
+requireText(radarMixin, "!(entity instanceof Player) && radarList.add(entity)", "exclude every player");
+forbidText(radarMixin, "getLeaderUUID", "no radar team lookup");
 
 // 14) 导航在“没有目标也没有追踪线”时直接返回，不遍历玩家
 requireText(navigator, "activeAirdrops.isEmpty() && activeDecoys.isEmpty() && trackingActive.isEmpty()",
@@ -156,7 +155,7 @@ for (const [file, section] of [
 const overlay = read("src/main/java/org/alku/life_contract/client/XaeroBorderOverlayRenderer.java");
 requireText(overlay, "boolean anyVisible = false;", "overlay visibility flag");
 requireText(overlay, "if (!anyVisible) {", "overlay early return");
-requireText(overlay, "private static void addSegment(BufferBuilder buffer, Matrix4f matrix, Point[] clipped)",
+requireText(overlay, "private static void addSegment(BufferBuilder buffer, Matrix4f matrix, Point[] clipped, int color)",
         "overlay segment drawing");
 forbidText(overlay, "addClippedLine", "in-loop clip+draw helper");
 if (overlay.indexOf("if (!anyVisible)") > overlay.indexOf("graphics.enableScissor")) {

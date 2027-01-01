@@ -186,6 +186,8 @@ public class Life_contract {
         public static void onLoggingOut(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
             ClientDataStorage.clearPlayerData();
             org.alku.life_contract.airdrop.network.AirdropTrackClientHandler.clearTarget();
+            org.alku.life_contract.client.BorderStatusHUD.update(org.alku.life_contract.border.BorderStatusPayload.INACTIVE);
+            org.alku.life_contract.client.EventHUD.updateWaypoints(PacketSyncWaypoints.INACTIVE);
             ContractHUD.invalidateCache();
         }
     }

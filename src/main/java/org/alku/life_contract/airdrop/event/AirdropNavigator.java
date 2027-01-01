@@ -168,6 +168,10 @@ public class AirdropNavigator {
             return;
         }
 
+        // 高度变化不影响小地图，一维度的玩家共享同一份落点列表。
+        List<Long> drops = activeAirdrops.stream()
+                .map(drop -> net.minecraft.world.level.ChunkPos.asLong(drop.getBlockX(), drop.getBlockZ()))
+                .distinct().sorted().toList();
         for (ServerPlayer player : level.players()) {
             // 与 HUD 保持一致，按落点的水平距离选最近的空投。
             AirdropEntity nearest = activeAirdrops.stream()
@@ -179,7 +183,7 @@ public class AirdropNavigator {
             AirdropPayload target;
             if (nearest != null) {
                 var mode = line ? AirdropPayload.Mode.WITH_LINE : AirdropPayload.Mode.HUD_ONLY;
-                target = new AirdropPayload(mode, nearest.position());
+                target = new AirdropPayload(mode, nearest.position(), drops);
             } else {
                 DecoySignal decoy = line ? findNearestDecoyForPlayer(player, activeDecoys) : null;
                 if (decoy == null) {
@@ -188,7 +192,7 @@ public class AirdropNavigator {
                     }
                     continue;
                 }
-                target = new AirdropPayload(AirdropPayload.Mode.DECOY, decoy.getPosition());
+                target = new AirdropPayload(AirdropPayload.Mode.DECOY, decoy.getPosition(), drops);
             }
 
             if (!target.equals(trackingActive.put(player.getUUID(), target))) {
