@@ -113,7 +113,7 @@
   "gui.life_contract.tutorial.border.after": "Inside",
   "gui.life_contract.tutorial.border.result": "Red means urgent. Xaero can also draw the border in red. Move inside before the next shrink to avoid damage.",
   "gui.life_contract.tutorial.events.title": "Read world events",
-  "gui.life_contract.tutorial.events.body": "Check timers at top right. Bounties highlight a target. During a rift, follow the coordinates to a colored bubble.",
+  "gui.life_contract.tutorial.events.body": "Check timers at top right. During a rift, follow the coordinates to a colored bubble.",
   "gui.life_contract.tutorial.events.action": "Enter the bubble",
   "gui.life_contract.tutorial.events.before": "Rift",
   "gui.life_contract.tutorial.events.after": "Regen II",

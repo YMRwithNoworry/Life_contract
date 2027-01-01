@@ -4,23 +4,18 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.alku.life_contract.Life_contract;
@@ -30,17 +25,13 @@ import org.alku.life_contract.world.SurfaceFinder;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
-import java.util.UUID;
 
 /**
  * 游戏事件系统（对应 `杂物/table-7b913f6a-5239-449c-947d-9da551655309.csv` 的设计）：
  * <ul>
- *     <li>清道夫悬赏：每淘汰 2 人，标记全场 K/D 最高者，击杀它可永久提升生命上限</li>
  *     <li>净化裂隙：第 9 分钟生成 3 个安全气泡，泡内玩家持续获得生命回复与饱和</li>
  *     <li>终局过载：剩 3 人时缩圈伤害 +100%</li>
  * </ul>
@@ -51,7 +42,6 @@ public final class WorldEventManager {
 
     private static final int PURIFICATION_RIFT_MINUTE = 9;
     private static final int ENDGAME_PLAYER_COUNT = 3;
-    private static final int ELIMINATION_THRESHOLD = 2;
 
     private static final int SAFE_BUBBLE_COUNT = 3;
     private static final double SAFE_BUBBLE_RADIUS = 15.0D;
@@ -64,14 +54,12 @@ public final class WorldEventManager {
     /** 缩圈伤害倍率：终局过载下 2.0 表示 +100%。 */
     private static final double ENDGAME_BORDER_DAMAGE_MULTIPLIER = 2.0D;
 
-    private static final int BOUNTY_GLOW_DURATION_TICKS = 120;
-    private static final int BOUNTY_GLOW_REFRESH_MARGIN_TICKS = 60;
     private static final int BUBBLE_EFFECT_DURATION_TICKS = 60;
     private static final int BUBBLE_EFFECT_REFRESH_MARGIN_TICKS = 20;
     private static final int BUBBLE_OUTLINE_INTERVAL_TICKS = 8;
 
     private static final String[] EVENT_NAMES = {
-        "bounty", "purification_rift", "endgame_overload"
+        "purification_rift", "endgame_overload"
     };
 
     private static final Random RANDOM = new Random();
@@ -86,11 +74,6 @@ public final class WorldEventManager {
 
     private static boolean endgameOverloadActive;
     private static boolean endgameOverloadStopped;
-
-    private static UUID bountyTarget;
-    private static int bountyKillReward;
-    private static final Map<UUID, PlayerStats> playerStats = new HashMap<>();
-    private static int totalEliminations;
 
     private static final List<SafeBubble> safeBubbles = new ArrayList<>();
 
@@ -128,15 +111,6 @@ public final class WorldEventManager {
         }
     }
 
-    private static final class PlayerStats {
-        private int kills;
-        private int deaths;
-
-        private double killDeathRatio() {
-            return deaths == 0 ? kills : (double) kills / deaths;
-        }
-    }
-
     // ==================== 生命周期 ====================
 
     /** 对局开始时清空上一局的事件状态。 */
@@ -152,9 +126,6 @@ public final class WorldEventManager {
         endgameOverloadActive = false;
         endgameOverloadStopped = false;
 
-        clearBountySilently();
-        playerStats.clear();
-        totalEliminations = 0;
         safeBubbles.clear();
         lastRandomEventTick = -1L;
         lastSyncSignature = "";
@@ -162,18 +133,12 @@ public final class WorldEventManager {
 
     /** 对局结束时清理所有事件。 */
     public static void reset() {
-        if (level != null) {
-            releaseBountyGlow();
-        }
         purificationRiftActive = false;
         purificationRiftScheduled = false;
         purificationRiftStopped = false;
         endgameOverloadActive = false;
         endgameOverloadStopped = false;
         safeBubbles.clear();
-        clearBountySilently();
-        playerStats.clear();
-        totalEliminations = 0;
         lastRandomEventTick = -1L;
         lastSyncSignature = "";
         active = false;
@@ -204,30 +169,7 @@ public final class WorldEventManager {
         return endgameOverloadActive;
     }
 
-    public static boolean isBountyActive() {
-        return bountyTarget != null;
-    }
-
-    public static String getBountyTargetName() {
-        if (bountyTarget == null || level == null) return "";
-        ServerPlayer target = level.getServer().getPlayerList().getPlayer(bountyTarget);
-        return target != null ? target.getName().getString() : "";
-    }
-
-    public static int getBountyKillReward() {
-        return bountyKillReward;
-    }
-
-    public static int getTotalEliminations() {
-        return totalEliminations;
-    }
-
     // ==================== 事件触发（管理指令可调用） ====================
-
-    public static void forceTriggerBountyHunt() {
-        triggerBountyHunt();
-        syncToClients();
-    }
 
     public static void forceTriggerPurificationRift(ServerLevel targetLevel) {
         level = targetLevel;
@@ -241,13 +183,6 @@ public final class WorldEventManager {
         level = targetLevel;
         endgameOverloadStopped = false;
         triggerEndgameOverload();
-        syncToClients();
-    }
-
-    public static void clearBounty() {
-        releaseBountyGlow();
-        clearBountySilently();
-        broadcast(Component.literal("§a[游戏事件] §f悬赏已清除。"));
         syncToClients();
     }
 
@@ -293,7 +228,6 @@ public final class WorldEventManager {
         }
 
         tickSafeBubbles(currentTick);
-        tickBountyGlow();
 
         // 同步只在可见状态变化时发包，这里放缓检查频率即可
         if (currentTick % 10L == 0L) {
@@ -328,120 +262,10 @@ public final class WorldEventManager {
     }
 
     private static void tryTriggerRandomEvent(long currentTick) {
-        if (RANDOM.nextDouble() > RANDOM_EVENT_CHANCE) return;
-
-        List<String> available = new ArrayList<>(2);
-        if (!purificationRiftActive && !purificationRiftStopped) available.add("purification_rift");
-        if (bountyTarget == null) available.add("bounty");
-        if (available.isEmpty()) return;
-
-        String selected = available.get(RANDOM.nextInt(available.size()));
-        switch (selected) {
-            case "purification_rift" -> {
-                triggerPurificationRift();
-                broadcast(Component.literal("§b[随机事件] §f净化裂隙突然开启！"));
-            }
-            case "bounty" -> {
-                triggerBountyHunt();
-                broadcast(Component.literal("§e[随机事件] §f清道夫悬赏已经发布！"));
-            }
-            default -> {
-            }
-        }
+        if (purificationRiftActive || purificationRiftStopped || RANDOM.nextDouble() > RANDOM_EVENT_CHANCE) return;
+        triggerPurificationRift();
+        broadcast(Component.literal("§b[随机事件] §f净化裂隙突然开启！"));
         lastRandomEventTick = currentTick;
-    }
-
-    // ==================== 清道夫悬赏 ====================
-
-    private static void triggerBountyHunt() {
-        List<ServerPlayer> players = getSurvivalPlayers();
-        if (players.isEmpty()) return;
-
-        ServerPlayer target = null;
-        double bestRatio = -1.0D;
-        for (ServerPlayer player : players) {
-            double ratio = stats(player).killDeathRatio();
-            if (ratio > bestRatio) {
-                bestRatio = ratio;
-                target = player;
-            }
-        }
-        if (target == null) return;
-
-        releaseBountyGlow();
-        bountyTarget = target.getUUID();
-        bountyKillReward = (int) target.getMaxHealth() + 2;
-
-        broadcast(Component.literal("§e[清道夫悬赏] §fK/D 最高者 §c" + target.getName().getString()
-            + " §f已被全图标记！击杀奖励: §a+" + bountyKillReward + " §f生命上限"));
-        target.sendSystemMessage(Component.literal("§c[清道夫悬赏] §f你已被标记为悬赏目标，小心了。"));
-        tickBountyGlow();
-    }
-
-    /** 让悬赏目标持续发光，实现“全图标记”。 */
-    private static void tickBountyGlow() {
-        if (bountyTarget == null || level == null) return;
-        ServerPlayer target = level.getServer().getPlayerList().getPlayer(bountyTarget);
-        if (target == null) return;
-
-        MobEffectInstance current = target.getEffect(MobEffects.GLOWING);
-        if (current != null && current.getDuration() > BOUNTY_GLOW_REFRESH_MARGIN_TICKS) return;
-        target.addEffect(new MobEffectInstance(MobEffects.GLOWING, BOUNTY_GLOW_DURATION_TICKS, 0, false, false));
-    }
-
-    private static void releaseBountyGlow() {
-        if (bountyTarget == null || level == null) return;
-        ServerPlayer target = level.getServer().getPlayerList().getPlayer(bountyTarget);
-        if (target != null) {
-            target.removeEffect(MobEffects.GLOWING);
-        }
-    }
-
-    private static void clearBountySilently() {
-        bountyTarget = null;
-        bountyKillReward = 0;
-    }
-
-    private static PlayerStats stats(ServerPlayer player) {
-        return playerStats.computeIfAbsent(player.getUUID(), key -> new PlayerStats());
-    }
-
-    @SubscribeEvent
-    public static void onPlayerDeath(LivingDeathEvent event) {
-        if (!active || level == null || !(event.getEntity() instanceof ServerPlayer victim)) return;
-        if (!GameEventManager.isPlayerPartOfGame(victim.getUUID())) return;
-        if (!isActiveGamePlayer(victim)) return;
-
-        totalEliminations++;
-        stats(victim).deaths++;
-
-        if (event.getSource().getEntity() instanceof ServerPlayer killer && !killer.getUUID().equals(victim.getUUID())) {
-            handleKill(killer, victim);
-        }
-
-        if (totalEliminations % ELIMINATION_THRESHOLD == 0) {
-            triggerBountyHunt();
-            syncToClients();
-        }
-    }
-
-    private static void handleKill(ServerPlayer killer, ServerPlayer victim) {
-        stats(killer).kills++;
-
-        if (bountyTarget == null || !bountyTarget.equals(victim.getUUID())) return;
-
-        AttributeInstance maxHealth = killer.getAttribute(Attributes.MAX_HEALTH);
-        if (maxHealth != null) {
-            maxHealth.addPermanentModifier(new AttributeModifier(
-                ResourceLocation.fromNamespaceAndPath(Life_contract.MODID, "bounty_reward_" + UUID.randomUUID()),
-                bountyKillReward,
-                AttributeModifier.Operation.ADD_VALUE));
-        }
-        killer.sendSystemMessage(Component.literal("§a[清道夫悬赏] §f击杀悬赏目标！生命上限 §e+" + bountyKillReward));
-        broadcast(Component.literal("§e[清道夫悬赏] §f" + killer.getName().getString()
-            + " §f击杀了悬赏目标 §c" + victim.getName().getString() + "§f！"));
-        releaseBountyGlow();
-        clearBountySilently();
     }
 
     // ==================== 净化裂隙 ====================
@@ -594,8 +418,7 @@ public final class WorldEventManager {
 
         // 只有可见状态发生变化时才发包，避免空转刷屏
         String signature = GameEventManager.isGameActive() + "|" + isPurificationRiftActive() + "|"
-                + getSafeBubbleRemainingSeconds() + "|" + bubbles.size() + "|" + isBountyActive() + "|"
-                + getBountyTargetName() + "|" + isEndgameOverloadActive();
+                + getSafeBubbleRemainingSeconds() + "|" + bubbles.size() + "|" + isEndgameOverloadActive();
         if (signature.equals(lastSyncSignature)) return;
         lastSyncSignature = signature;
 
@@ -604,8 +427,6 @@ public final class WorldEventManager {
             isPurificationRiftActive(),
             getSafeBubbleRemainingSeconds(),
             bubbles,
-            isBountyActive(),
-            getBountyTargetName(),
             isEndgameOverloadActive()));
     }
 }

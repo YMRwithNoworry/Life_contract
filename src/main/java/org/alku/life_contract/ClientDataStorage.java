@@ -28,8 +28,6 @@ public class ClientDataStorage {
     private static boolean purificationRiftActive = false;
     private static int safeBubbleRemaining = 0;
     private static final List<int[]> bubblePositions = new ArrayList<>();
-    private static boolean bountyActive = false;
-    private static String bountyTargetName = "";
     private static boolean endgameOverloadActive = false;
 
     // ===== 本局关键坐标（由 PacketSyncWaypoints 同步）=====
@@ -202,7 +200,7 @@ public class ClientDataStorage {
     public static void setEventData(boolean gameActive,
                                     boolean purificationRiftActive, int safeBubbleRemaining,
                                     List<?> bubbles,
-                                    boolean bountyActive, String bountyTargetName, boolean endgameOverloadActive) {
+                                    boolean endgameOverloadActive) {
         ClientDataStorage.gameActive = gameActive;
         ClientDataStorage.purificationRiftActive = purificationRiftActive;
         ClientDataStorage.safeBubbleRemaining = safeBubbleRemaining;
@@ -217,8 +215,6 @@ public class ClientDataStorage {
             }
         }
 
-        ClientDataStorage.bountyActive = bountyActive;
-        ClientDataStorage.bountyTargetName = bountyTargetName != null ? bountyTargetName : "";
         ClientDataStorage.endgameOverloadActive = endgameOverloadActive;
     }
 
@@ -229,10 +225,6 @@ public class ClientDataStorage {
     public static int getSafeBubbleRemaining() { return safeBubbleRemaining; }
 
     public static List<int[]> getBubblePositions() { return bubblePositions; }
-
-    public static boolean isBountyActive() { return bountyActive; }
-
-    public static String getBountyTargetName() { return bountyTargetName; }
 
     public static boolean isEndgameOverloadActive() { return endgameOverloadActive; }
 

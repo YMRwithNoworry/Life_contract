@@ -193,8 +193,7 @@ public final class PerfDiagnostics {
                 + " | 攻击记录: " + ContractEvents.debugSummary()
                 + " | 标记: " + MutationCombatEvents.debugSummary());
         lines.add("命数: " + trackedLives + " 名在线玩家"
-                + " | 安全气泡: " + WorldEventManager.getSafeBubbles().size()
-                + " | 悬赏: " + (WorldEventManager.isBountyActive() ? "有" : "无"));
+                + " | 安全气泡: " + WorldEventManager.getSafeBubbles().size());
         return lines;
     }
 

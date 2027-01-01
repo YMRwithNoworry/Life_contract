@@ -58,8 +58,6 @@ public final class EventHUD {
                 payload.purificationRiftActive(),
                 payload.safeBubbleRemaining(),
                 payload.bubbles(),
-                payload.bountyActive(),
-                payload.bountyTargetName(),
                 payload.endgameOverloadActive());
     }
 
@@ -119,13 +117,6 @@ public final class EventHUD {
                     index++;
                 }
             }
-        }
-
-        if (ClientDataStorage.isBountyActive()) {
-            hasAnyEvent = true;
-            addEvent(lines, minecraft, "§e[清道夫悬赏]",
-                    "  §f目标: §c" + ClientDataStorage.getBountyTargetName());
-            addLine(lines, minecraft, "  §f目标身上有 §e发光标记", LINE_HEIGHT);
         }
 
         if (ClientDataStorage.isEndgameOverloadActive()) {

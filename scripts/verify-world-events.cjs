@@ -22,10 +22,9 @@ const network = read("src/main/java/org/alku/life_contract/NetworkHandler.java")
 const client = read("src/main/java/org/alku/life_contract/ClientDataStorage.java");
 const commands = read("src/main/java/org/alku/life_contract/ContractCommands.java");
 
-// 事件节奏：净化裂隙第 9 分钟、每 2 次淘汰发悬赏、剩 3 人进入终局过载
+// 事件节奏：净化裂隙第 9 分钟、剩 3 人进入终局过载
 requireText(manager, "PURIFICATION_RIFT_MINUTE = 9", "purification rift timing");
 requireText(manager, "ENDGAME_PLAYER_COUNT = 3", "endgame overload player threshold");
-requireText(manager, "ELIMINATION_THRESHOLD = 2", "bounty elimination threshold");
 requireText(manager, "SAFE_BUBBLE_COUNT = 3", "safe bubble count");
 requireText(manager, "SAFE_BUBBLE_RADIUS = 15.0D", "safe bubble radius");
 requireText(manager, "ENDGAME_BORDER_DAMAGE_MULTIPLIER = 2.0D", "border damage multiplier");
@@ -38,16 +37,12 @@ requireText(manager, "event.getSource().is(DamageTypes.OUTSIDE_BORDER)", "border
 requireText(manager, "event.setAmount(event.getAmount() * (float) ENDGAME_BORDER_DAMAGE_MULTIPLIER)",
   "border damage scaling");
 
-// 清道夫悬赏：全图发光标记 + 击杀奖励写进生命上限
-requireText(manager, "MobEffects.GLOWING", "bounty glow marker");
-requireText(manager, "AttributeModifier.Operation.ADD_VALUE", "bounty max health reward");
-
 // 净化裂隙：泡内持续给予生命回复与饱和
 requireText(manager, "refreshBubbleEffect(player, MobEffects.REGENERATION, 1)", "bubble regeneration");
 requireText(manager, "refreshBubbleEffect(player, MobEffects.SATURATION, 2)", "bubble saturation");
 
 // 孢潮推进、孢子雨与「缓慢感染」效果已经移除，别被加回来
-for (const removed of ["sporeSurge", "SporeSurge", "SPORE_SURGE", "spore_surge", "孢潮推进", "sporeRain", "SPORE_RAIN", "孢子雨", "SLOW_INFECTION", "slow_infection"]) {
+for (const removed of ["bounty", "Bounty", "BOUNTY", "清道夫悬赏", "sporeSurge", "SporeSurge", "SPORE_SURGE", "spore_surge", "孢潮推进", "sporeRain", "SPORE_RAIN", "孢子雨", "SLOW_INFECTION", "slow_infection"]) {
   for (const [name, source] of [["WorldEventManager", manager], ["EventSyncPayload", payload],
                                 ["EventHUD", hud], ["ClientDataStorage", client], ["ContractCommands", commands]]) {
     if (source.includes(removed)) {

@@ -14,7 +14,6 @@ import java.util.List;
  */
 public record EventSyncPayload(boolean gameActive,
                                boolean purificationRiftActive, int safeBubbleRemaining, List<Bubble> bubbles,
-                               boolean bountyActive, String bountyTargetName,
                                boolean endgameOverloadActive)
         implements CustomPacketPayload {
 
@@ -32,9 +31,7 @@ public record EventSyncPayload(boolean gameActive,
                 buffer.readBoolean(),
                 buffer.readVarInt(),
                 readBubbles(buffer),
-                buffer.readBoolean(),
-                buffer.readUtf(32),
-                buffer.readBoolean());
+                readEndgameOverload(buffer));
     }
 
     // 保留旧版事件包中已移除事件的两个占位字段，避免后续字段错位。
@@ -43,6 +40,13 @@ public record EventSyncPayload(boolean gameActive,
         buffer.readBoolean();
         buffer.readVarInt();
         return active;
+    }
+
+    private static boolean readEndgameOverload(FriendlyByteBuf buffer) {
+        // 兼容旧版在终局状态前写入的标记和目标名。
+        buffer.readBoolean();
+        buffer.readUtf(32);
+        return buffer.readBoolean();
     }
 
     private static List<Bubble> readBubbles(FriendlyByteBuf buffer) {
@@ -72,8 +76,8 @@ public record EventSyncPayload(boolean gameActive,
             buffer.writeVarInt(bubble.colorIndex());
         }
 
-        buffer.writeBoolean(bountyActive);
-        buffer.writeUtf(bountyTargetName, 32);
+        buffer.writeBoolean(false);
+        buffer.writeUtf("", 32);
         buffer.writeBoolean(endgameOverloadActive);
     }
 

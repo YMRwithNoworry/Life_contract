@@ -113,7 +113,7 @@
   "gui.life_contract.tutorial.border.after": "已进圈",
   "gui.life_contract.tutorial.border.result": "箭头越红越紧急。装有 Xaero 时，小地图红线也会画出边界。提前进圈可以避开缩圈伤害。",
   "gui.life_contract.tutorial.events.title": "读懂右上角事件",
-  "gui.life_contract.tutorial.events.body": "右上角显示事件和倒计时。悬赏会标亮目标。出现净化裂隙时，对照坐标找彩色气泡。",
+  "gui.life_contract.tutorial.events.body": "右上角显示事件和倒计时。出现净化裂隙时，对照坐标找彩色气泡。",
   "gui.life_contract.tutorial.events.action": "进入净化气泡",
   "gui.life_contract.tutorial.events.before": "净化裂隙",
   "gui.life_contract.tutorial.events.after": "生命恢复 II",
