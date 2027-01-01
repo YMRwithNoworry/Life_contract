@@ -2,22 +2,23 @@ package org.alku.life_contract.revive;
 import net.neoforged.fml.common.EventBusSubscriber;
 
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.SimpleMenuProvider;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 import org.alku.life_contract.ContractEvents;
 import org.alku.life_contract.Life_contract;
 import org.alku.life_contract.NetworkHandler;
+import org.alku.life_contract.events.GameEventManager;
 import org.alku.life_contract.border.BorderRespawnHandler;
 
 import java.util.*;
@@ -25,16 +26,18 @@ import java.util.*;
 @EventBusSubscriber(modid = Life_contract.MODID)
 public class ReviveTeammateSystem {
 
-    private static final String TAG_DEATH_TIME = "ReviveSystemDeathTime";
-    private static final String TAG_WAITING_REVIVE = "WaitingForRevive";
-    
     private static final Map<UUID, List<UUID>> pendingReviveChoices = new HashMap<>();
     private static final Map<UUID, DeadTeammateInfo> deadTeammatesInfo = new HashMap<>();
 
-    @SubscribeEvent
+    // 海嗣在 HIGHEST 优先级消耗护盾或 LP 并取消死亡，只有实际死亡才进入结算。
+    @SubscribeEvent(priority = EventPriority.LOW)
     public static void onPlayerDeath(LivingDeathEvent event) {
-        if (event.getEntity().level().isClientSide) return;
-        if (!(event.getEntity() instanceof ServerPlayer deadPlayer)) return;
+        if (event.isCanceled() || !(event.getEntity() instanceof ServerPlayer deadPlayer)) return;
+        if (GameEventManager.isGameActive() && GameEventManager.isPlayerPartOfGame(deadPlayer.getUUID())) {
+            deadPlayer.setGameMode(GameType.SPECTATOR);
+            deadPlayer.serverLevel().getServer().getPlayerList().broadcastSystemMessage(
+                    Component.literal("§c[出局] §f" + deadPlayer.getName().getString() + " 已出局，进入旁观模式。"), false);
+        }
         
         UUID leaderUUID = ContractEvents.getLeaderUUID(deadPlayer);
         if (leaderUUID != null) {
@@ -43,7 +46,7 @@ public class ReviveTeammateSystem {
         
         if (event.getSource().getEntity() instanceof ServerPlayer killer) {
             if (!ContractEvents.isSameTeam(killer, deadPlayer)) {
-                handleEnemyKill(killer, deadPlayer);
+                handleEnemyKill(killer);
             }
         }
     }
@@ -57,13 +60,9 @@ public class ReviveTeammateSystem {
             deadPlayer.getX(), deadPlayer.getY(), deadPlayer.getZ(),
             deadPlayer.level().dimension().location()
         ));
-        
-        CompoundTag data = deadPlayer.getPersistentData();
-        data.putBoolean(TAG_WAITING_REVIVE, true);
-        data.putLong(TAG_DEATH_TIME, System.currentTimeMillis());
     }
 
-    private static void handleEnemyKill(ServerPlayer killer, ServerPlayer deadEnemy) {
+    private static void handleEnemyKill(ServerPlayer killer) {
         List<DeadTeammateInfo> deadTeammates = getDeadTeammatesInfo(killer);
         
         if (deadTeammates.isEmpty()) {
@@ -88,22 +87,16 @@ public class ReviveTeammateSystem {
             if (otherPlayer == player) continue;
             
             UUID otherLeader = ContractEvents.getLeaderUUID(otherPlayer);
-            if (leaderUUID.equals(otherLeader)) {
-                if (isPlayerWaitingForRevive(otherPlayer)) {
-                    DeadTeammateInfo info = deadTeammatesInfo.get(otherPlayer.getUUID());
-                    if (info != null) {
-                        deadTeammates.add(info);
-                    }
-                }
-            }
+            if (!leaderUUID.equals(otherLeader)) continue;
+            DeadTeammateInfo info = deadTeammatesInfo.get(otherPlayer.getUUID());
+            if (info != null) deadTeammates.add(info);
         }
         
         return deadTeammates;
     }
 
     public static boolean isPlayerWaitingForRevive(ServerPlayer player) {
-        CompoundTag data = player.getPersistentData();
-        return data.getBoolean(TAG_WAITING_REVIVE);
+        return deadTeammatesInfo.containsKey(player.getUUID());
     }
 
     public static void openReviveMenu(ServerPlayer player) {
@@ -143,21 +136,15 @@ public class ReviveTeammateSystem {
     }
 
     private static void performRevive(ServerPlayer killer, ServerPlayer teammate) {
-        CompoundTag data = teammate.getPersistentData();
-        data.remove(TAG_WAITING_REVIVE);
-        deadTeammatesInfo.remove(teammate.getUUID());
-        
-        boolean wasDead = teammate.isDeadOrDying();
-        
-        if (wasDead) {
-            teammate.respawn();
+        if (teammate.isDeadOrDying()) {
+            teammate = killer.serverLevel().getServer().getPlayerList()
+                    .respawn(teammate, false, Entity.RemovalReason.KILLED);
+            teammate.connection.player = teammate;
         }
-        
+        deadTeammatesInfo.remove(teammate.getUUID());
+        teammate.setGameMode(GameType.SURVIVAL);
         teammate.setHealth(teammate.getMaxHealth());
         teammate.removeAllEffects();
-        // 复活后回到生存模式，并至少保留 1 条命（命数耗尽的玩家也能被队友拉回来）
-        org.alku.life_contract.PlayerLivesSystem.reviveAsSurvivor(teammate);
-        
         if (teammate.level() != killer.level()) {
             teammate.teleportTo(killer.getServer().getLevel(killer.level().dimension()),
                 killer.getX(), killer.getY(), killer.getZ(), java.util.Collections.emptySet(), 0, 0);
@@ -193,10 +180,19 @@ public class ReviveTeammateSystem {
         player.sendSystemMessage(Component.literal("§7[复活] 你放弃了复活队友的机会。"));
     }
 
-    public static void onPlayerRespawn(ServerPlayer player) {
-        CompoundTag data = player.getPersistentData();
-        data.remove(TAG_WAITING_REVIVE);
-        deadTeammatesInfo.remove(player.getUUID());
+    @SubscribeEvent
+    public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.isEndConquered() || !(event.getEntity() instanceof ServerPlayer player)) return;
+        if (GameEventManager.isGameActive() && GameEventManager.isPlayerPartOfGame(player.getUUID())) {
+            player.setGameMode(GameType.SPECTATOR);
+        } else {
+            deadTeammatesInfo.remove(player.getUUID());
+        }
+    }
+
+    public static void clearPendingRevives() {
+        pendingReviveChoices.clear();
+        deadTeammatesInfo.clear();
     }
 
     public static class DeadTeammateInfo {

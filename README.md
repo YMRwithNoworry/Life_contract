@@ -40,16 +40,8 @@ The core gameplay of the Life Contract mod revolves around **Contracts** and **F
 
 ### Lives
 
-* Every participant starts a match with `5` lives (`/contract game start` resets them all).
-* **Lethal damage never kills a player who still has a life.** The hit is cancelled, the player is instantly
-  restored to full health, gains **Resistance IV for 5 seconds**, and loses one life. Any fire on the player is
-  put out at the same time, so nobody is re-killed by the flames that just took them down.
-* Damage that bypasses invulnerability - the void and `/kill` - is not intercepted. It kills normally and still
-  costs a life.
-* At `0` lives the next lethal hit is fatal: the player goes straight into Spectator mode, and respawning never
-  brings an eliminated player back.
-* The remaining count is shown on the nameplate as `LP: N` and in the bottom-left HUD.
-* A teammate revived by the revive system returns in Survival with at least `1` life.
+* Caerula Arbor handles shields, Life Points (LP) and lethal damage protection. Players keep their current LP when joining a match. Nameplates and low-LP accessories read this value directly.
+* Only an actual death eliminates a participant. The player enters Spectator mode until a teammate revives them. Without Caerula Arbor, the first actual death eliminates the player.
 
 ### Team Structure
 
@@ -173,7 +165,7 @@ stale or unavailable heightmap can no longer drop a platform into the void or le
   `data/life_contract/curios/entities/player.json` to grant the full standard set - `head`, `necklace`, `ring`,
   `charm`, `belt`, `hands`, `back`, `body`, `bracelet`, `curio` - with `"replace": false` so any slots other mods
   add are left alone. Only one accessory per category is ever active, so the extra slots cannot stack effects. Without Curios the items cannot be equipped at all, so they grant nothing and the server logs a warning at startup. Curios is still reached purely by reflection, so the mod itself loads without it.
-* **Conditional effects**: every effect may carry a `when` clause and only applies while that situation holds — HP thresholds, day/night, underground, low light, in water or rain, on fire, sneaking, sprinting, hungry, recently killed, team lives <= 2, last one standing, outnumbered, near the border, Nether/End. 56 of the shipped effects are conditional, so accessories are picked for the situation, not for raw stats.
+* **Conditional effects**: every effect may carry a `when` clause and only applies while that situation holds — HP thresholds, day/night, underground, low light, in water or rain, on fire, sneaking, sprinting, hungry, recently killed, Caerula Arbor LP <= 2, last one standing, outnumbered, near the border, Nether/End. 56 of the shipped effects are conditional, so accessories are picked for the situation, not for raw stats.
 * **Faction resonance**: every wearable belongs to a faction (crimson / azure / amethyst / obsidian / verdant / gilded). Two active pieces of the same faction grant Resonance I, three grant Resonance II, stacking on top of the per-item effects — which turns "take the best tier in every slot" into a real trade-off. The catalog for it lives in `data/life_contract/accessory_resonance.json`.
 * **Kill charge**: four items build a stack on killing a hostile mob or player (one per kill, capped), each stack adding a bonus. Stacks are lost when hurt, decay over time and reset on death, and every change is announced on the action bar.
 * **Active skills**: eleven tier 4-5 items carry an active skill fired with **G**. The highest-tier equipped skill that is off cooldown fires; cooldowns are tracked per item and survive re-equipping. Kinds: Burst, Ward, Mend, Dash, Phase, Purge, Mark, Rally.
@@ -235,8 +227,6 @@ accessory detail card in the same slot and swaps between them on left-click. `sc
 build if a maximized panel reintroduces a fixed design size, pins its scroll height, or drops its scrollbar/wrapping.
 
 The HUD displays the current team ID, active contract mod, current profession, and a list of online teammates. During a match it also lists the key waypoints: the End portal coordinates (with live distance and opened/closed state) and the border centre.
-
-The bottom-left corner shows the local player's remaining lives: a row of hearts (filled for lives left, dark for lives lost) next to the exact number. The number turns red at one life, and the row reads "Eliminated" once the player is out. It stays hidden while no lives are synced, i.e. outside a match.
 
 When you are outside the predicted safe zone, an arrow appears at the bottom of the screen. It rotates with your view and always points to the direction you should walk, next to the remaining distance and the coarse compass direction.
 

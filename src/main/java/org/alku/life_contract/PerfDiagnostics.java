@@ -6,7 +6,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -178,22 +177,14 @@ public final class PerfDiagnostics {
     }
 
     /** 本模组自己维护的索引与状态（纯文本），重点看有没有只增不减的表。 */
-    private static List<String> moduleStateLines(MinecraftServer server) {
-        int trackedLives = 0;
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (PlayerLivesSystem.isTracked(player)) {
-                trackedLives++;
-            }
-        }
-
+    private static List<String> moduleStateLines() {
         List<String> lines = new ArrayList<>();
         lines.add("跟随/友军: " + FollowerEvents.debugSummary());
         lines.add("空投导航: " + AirdropNavigator.debugSummary());
         lines.add("守卫: " + TeamIronGolemSystem.debugSummary()
                 + " | 攻击记录: " + ContractEvents.debugSummary()
                 + " | 标记: " + MutationCombatEvents.debugSummary());
-        lines.add("命数: " + trackedLives + " 名在线玩家"
-                + " | 安全气泡: " + WorldEventManager.getSafeBubbles().size());
+        lines.add("安全气泡: " + WorldEventManager.getSafeBubbles().size());
         return lines;
     }
 
@@ -216,7 +207,7 @@ public final class PerfDiagnostics {
             lines.add(String.format("净增长 %s: +%d / -%d (净 %+d)%s",
                     churn.type(), churn.joins(), churn.leaves(), churn.net(), describeLoaded(churn.type(), census)));
         }
-        lines.addAll(moduleStateLines(server));
+        lines.addAll(moduleStateLines());
         if (PerfProfiler.isEnabled()) {
             for (String line : PerfProfiler.report()) {
                 lines.add(stripColors(line));
@@ -232,7 +223,7 @@ public final class PerfDiagnostics {
         source.sendSuccess(() -> Component.literal("§6§l[性能诊断]"), false);
         reportTickRate(server, source);
         reportLevelEntities(server, source);
-        reportModuleState(server, source);
+        reportModuleState(source);
         reportProfiler(source);
     }
 
@@ -323,8 +314,8 @@ public final class PerfDiagnostics {
                 + " §7本模组标记 §b" + census.totalModTagged()), false);
     }
 
-    private static void reportModuleState(MinecraftServer server, CommandSourceStack source) {
-        for (String line : moduleStateLines(server)) {
+    private static void reportModuleState(CommandSourceStack source) {
+        for (String line : moduleStateLines()) {
             source.sendSuccess(() -> Component.literal("§7" + line), false);
         }
     }

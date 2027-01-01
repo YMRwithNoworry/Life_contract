@@ -60,7 +60,7 @@ final class ScavengerBounty {
     }
 
     void clearEffects(ServerPlayer target) {
-        // 避免清掉其他来源的长效药水或浴血重生的抗性 IV。
+        // 避免清掉其他来源的长效药水或更高等级的抗性。
         applied.forEach((effect, instance) -> {
             if (instance != null && target.getEffect(effect) == instance && !instance.isInfiniteDuration()
                     && instance.getDuration() <= EFFECT_TICKS && !instance.isVisible()

@@ -102,6 +102,7 @@ public class ContractEvents {
         syncData(event.getEntity());
         
         if (!event.getEntity().level().isClientSide && event.getEntity() instanceof ServerPlayer serverPlayer) {
+            serverPlayer.getPersistentData().remove("LifeContractLives");
             TutorialPayload.offerFirstVisit(serverPlayer);
             GameEventManager.handleLateJoinPlayer(serverPlayer);
             syncAllPlayersDataToNewPlayer(serverPlayer);

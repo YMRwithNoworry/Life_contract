@@ -7,7 +7,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import org.alku.life_contract.ContractEvents;
-import org.alku.life_contract.PlayerLivesSystem;
+import org.alku.life_contract.compat.CaerulaArborCompat;
+import org.alku.life_contract.events.GameEventManager;
 
 import java.util.EnumSet;
 
@@ -42,7 +43,7 @@ public enum AccessoryCondition {
     HUNGRY("饥饿 ≤6", "Hunger <= 6"),
 
     RECENT_KILL("10 秒内击杀过", "Killed within 10s"),
-    LOW_LIVES("本队生命 ≤2", "Team lives <= 2"),
+    LOW_LIVES("海嗣目标生命 ≤2", "Caerula Arbor LP <= 2"),
     LAST_STAND("队友全灭", "Last one standing"),
     OUTNUMBERED("被围（12 格内敌人多于队友）", "Outnumbered within 12 blocks"),
     NEAR_BORDER("距边界 ≤64 格", "Within 64 blocks of the border"),
@@ -140,7 +141,8 @@ public enum AccessoryCondition {
             set.add(RECENT_KILL);
         }
 
-        if (PlayerLivesSystem.isTracked(player) && PlayerLivesSystem.getLives(player) <= 2) {
+        int lp = GameEventManager.isPlayerPartOfGame(player.getUUID()) ? CaerulaArborCompat.getLifePoints(player) : -1;
+        if (lp >= 0 && lp <= 2) {
             set.add(LOW_LIVES);
         }
 

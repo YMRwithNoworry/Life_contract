@@ -26,6 +26,8 @@ import org.alku.life_contract.PerfProfiler;
 import org.alku.life_contract.SoulContractItem;
 import org.alku.life_contract.TeamOrganizerItem;
 import org.alku.life_contract.border.BorderManager;
+import org.alku.life_contract.compat.CaerulaArborCompat;
+import org.alku.life_contract.revive.ReviveTeammateSystem;
 import org.alku.life_contract.endgame.StrongholdEndgameManager;
 import org.alku.life_contract.world.SurfaceFinder;
 
@@ -91,6 +93,7 @@ public final class GameEventManager {
         gamePaused = false;
         gameStartTick = gameLevel.getGameTime();
         pausedTick = 0;
+        ReviveTeammateSystem.clearPendingRevives();
         gameStartPlayerIds.clear();
         gamePlayerTeams.clear();
         gamePlayerNames.clear();
@@ -256,8 +259,8 @@ public final class GameEventManager {
                 .filter(java.util.Objects::nonNull)
                 .toList()) {
             TeamBalance.apply(player, 0);
-            org.alku.life_contract.PlayerLivesSystem.clearLives(player);
         }
+        ReviveTeammateSystem.clearPendingRevives();
         gameStartPlayerIds.clear();
         gamePlayerTeams.clear();
         gamePlayerNames.clear();
@@ -334,8 +337,6 @@ public final class GameEventManager {
         if (teamId == null) {
             teamId = playerId;
         }
-        // 参赛（含中途入队）玩家的命数统一重置为默认 5 条
-        org.alku.life_contract.PlayerLivesSystem.resetLives(player);
         gameStartPlayerIds.add(playerId);
         gamePlayerTeams.put(playerId, teamId);
         gamePlayerNames.put(playerId, player.getName().getString());
@@ -533,9 +534,9 @@ public final class GameEventManager {
 
         Map<UUID, Integer> currentLifePoints = new LinkedHashMap<>();
         for (ServerPlayer player : currentLevel.getServer().getPlayerList().getPlayers()) {
-            // 对局中的玩家显示本模组的命数，其余玩家仍显示 caerula_arbor 的数值
-            int points = org.alku.life_contract.PlayerLivesSystem.getLivesForDisplay(player);
-            currentLifePoints.put(player.getUUID(), points);
+            if (!gameStartPlayerIds.contains(player.getUUID()) || player.isSpectator()) continue;
+            int points = CaerulaArborCompat.getLifePoints(player);
+            if (points >= 0) currentLifePoints.put(player.getUUID(), points);
         }
         if (!force && currentLifePoints.equals(lastSyncedLifePoints)) return;
         lastSyncedLifePoints.clear();

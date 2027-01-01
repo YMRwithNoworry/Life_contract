@@ -1,107 +1,40 @@
 package org.alku.life_contract.compat;
 
-import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.fml.ModList;
+import org.alku.life_contract.Life_contract;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
+/** 海嗣自行处理护盾、扣命与濒死保护。这里只读取它公开的 LP 接口。 */
 public final class CaerulaArborCompat {
-    private static final String MOD_ID = "caerula_arbor";
-    private static final String VARIABLES_CLASS = "net.mcreator.caerulaarbor.network.CaerulaArborModVariables";
-    private static final String PLAYER_VARIABLES_CLASS = "net.mcreator.caerulaarbor.network.CaerulaArborModVariables$PlayerVariables";
+    private static final Method GET_LIFE_POINT = findLifePointReader();
+    private static boolean reportedFailure;
 
-    private static Object playerVariablesCapability;
-    private static Field playerLivesField;
-    private static Method syncPlayerVariablesMethod;
-    private static boolean initialized;
-    private static boolean available;
+    private CaerulaArborCompat() {}
 
-    private CaerulaArborCompat() {
-    }
-
-    public static boolean isLoaded() {
-        return ModList.get().isLoaded(MOD_ID);
-    }
-
-    public static int getLifePoints(Entity entity) {
-        if (entity == null || !ensureInitialized()) {
-            return -1;
-        }
-
-        Object variables = getPlayerVariables(entity);
-        if (variables == null) {
-            return -1;
-        }
-
+    private static Method findLifePointReader() {
+        if (!ModList.get().isLoaded("caerula_arbor")) return null;
         try {
-            return (int) Math.round(playerLivesField.getDouble(variables));
-        } catch (ReflectiveOperationException e) {
-            available = false;
-            return -1;
-        }
-    }
-
-    public static boolean setLifePoints(Entity entity, int lifePoints) {
-        if (entity == null || !ensureInitialized()) {
-            return false;
-        }
-
-        Object variables = getPlayerVariables(entity);
-        if (variables == null) {
-            return false;
-        }
-
-        try {
-            playerLivesField.setDouble(variables, Math.max(1, lifePoints));
-            syncPlayerVariablesMethod.invoke(variables, entity);
-            return true;
-        } catch (ReflectiveOperationException e) {
-            available = false;
-            return false;
-        }
-    }
-
-    private static Object getPlayerVariables(Entity entity) {
-        try {
-            for (Method method : entity.getClass().getMethods()) {
-                if (!method.getName().equals("getCapability")) {
-                    continue;
-                }
-                Class<?>[] parameterTypes = method.getParameterTypes();
-                if (parameterTypes.length >= 1 && parameterTypes.length <= 2
-                        && parameterTypes[0].isInstance(playerVariablesCapability)) {
-                    return method.invoke(entity, parameterTypes.length == 1
-                            ? new Object[]{playerVariablesCapability}
-                            : new Object[]{playerVariablesCapability, null});
-                }
-            }
-        } catch (ReflectiveOperationException | RuntimeException e) {
+            return Class.forName("net.mcreator.caerulaarbor.CaerulaUtil$PlayerData")
+                    .getMethod("getLifePoint", Player.class);
+        } catch (ReflectiveOperationException | LinkageError e) {
+            Life_contract.LOGGER.warn("无法加载海嗣目标生命接口，已停用 LP 显示和低生命饰品条件", e);
             return null;
         }
-        return null;
     }
 
-    private static boolean ensureInitialized() {
-        if (!isLoaded()) {
-            return false;
-        }
-        if (initialized) {
-            return available;
-        }
-
-        initialized = true;
+    /** -1 表示当前无法读取目标生命。 */
+    public static int getLifePoints(Player player) {
+        if (GET_LIFE_POINT == null) return -1;
         try {
-            Class<?> variablesClass = Class.forName(VARIABLES_CLASS);
-            Class<?> playerVariablesClass = Class.forName(PLAYER_VARIABLES_CLASS);
-            playerVariablesCapability = variablesClass.getField("PLAYER_VARIABLES_CAPABILITY").get(null);
-            playerLivesField = playerVariablesClass.getField("player_lives");
-            syncPlayerVariablesMethod = playerVariablesClass.getMethod("syncPlayerVariables", Entity.class);
-            available = true;
+            return (int) GET_LIFE_POINT.invoke(null, player);
         } catch (ReflectiveOperationException | LinkageError e) {
-            available = false;
+            if (!reportedFailure) {
+                reportedFailure = true;
+                Life_contract.LOGGER.warn("读取海嗣目标生命失败", e);
+            }
+            return -1;
         }
-
-        return available;
     }
 }
