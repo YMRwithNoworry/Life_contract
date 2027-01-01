@@ -68,6 +68,10 @@ public final class NetworkHandler {
                 org.alku.life_contract.market.ShopPurchasePayload.TYPE,
                 org.alku.life_contract.market.ShopPurchasePayload.STREAM_CODEC,
                 org.alku.life_contract.market.ShopPurchasePayload::handle);
+        payloads.playToServer(
+                org.alku.life_contract.market.MineralSalePayload.TYPE,
+                org.alku.life_contract.market.MineralSalePayload.STREAM_CODEC,
+                org.alku.life_contract.market.MineralSalePayload::handle);
         payloads.playToClient(
                 org.alku.life_contract.market.ShopFeedbackPayload.TYPE,
                 org.alku.life_contract.market.ShopFeedbackPayload.STREAM_CODEC,

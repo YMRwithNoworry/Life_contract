@@ -20,7 +20,8 @@ public enum ShopCategory {
     /** 饰品与饰品材料。 */
     ACCESSORY("accessory"),
     /** 信号枪、稀有材料等。 */
-    SPECIAL("special");
+    SPECIAL("special"),
+    SELL("sell");
 
     private final String id;
 

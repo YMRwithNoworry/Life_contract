@@ -23,6 +23,9 @@ import net.minecraft.world.entity.player.Player;
 import org.alku.life_contract.NetworkHandler;
 import org.alku.life_contract.accessory.AccessoryCatalog;
 import org.alku.life_contract.accessory.AccessoryDefinition;
+import org.alku.life_contract.market.MineralSalePayload;
+import org.alku.life_contract.market.MineralSales;
+import org.alku.life_contract.market.MineralSales.Offer;
 import org.alku.life_contract.market.ShopCatalog;
 import org.alku.life_contract.market.ShopCategory;
 import org.alku.life_contract.market.ShopFeedbackPayload;
@@ -108,6 +111,10 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
     private Label statusLabel;
     private final Map<String, ShopProduct> products;
     private TextField search;
+    private Button filter;
+    private List<Offer> offers = List.of();
+    private Offer confirming;
+    private boolean wholeStack;
     private String query = "";
     private boolean affordableOnly;
     private long displayedBalance = -1;
@@ -218,7 +225,7 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
         clear.getLayout().width(18).height(18);
         clear.setOnClick(event -> search.setText("", true));
 
-        Button filter = new Button().setText(filterText());
+        filter = new Button().setText(filterText());
         filter.getLayout().width(BUY_BUTTON_WIDTH).height(18);
         filter.setOnClick(event -> {
             affordableOnly = !affordableOnly;
@@ -235,6 +242,7 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
     }
 
     private void resetList() {
+        confirming = null;
         showList();
         listScroller.verticalScroller.setNormalizedValue(0f, true);
         rebuildRows(owner);
@@ -291,19 +299,28 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
 
     private void selectCategory(ShopCategory category) {
         selected = category;
+        boolean selling = category == ShopCategory.SELL;
+        if (selling) hide(filter);
+        else show(filter);
+        statusLabel.setValue(Component.translatable(selling ? "gui.life_contract.shop.sell_hint"
+                : "gui.life_contract.shop.hint").withStyle(ChatFormatting.GRAY));
         query = "";
         search.setText("", false);
         resetList();
     }
 
     private void rebuildRows(Player player) {
-        listScroller.clearAllScrollViewChildren();
         rowBindings.clear();
 
         long balance = SublimationAccount.balance(player);
         String currentSection = null;
         displayedBalance = balance;
         inventoryRevision = player.getInventory().getTimesChanged();
+        if (selected == ShopCategory.SELL) {
+            rebuildOffers(MineralSales.offers(player));
+            return;
+        }
+        listScroller.clearAllScrollViewChildren();
         for (ShopProduct product : products.values()) {
             if (!matchesSearch(product)) {
                 continue;
@@ -328,6 +345,77 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
         }
 
         updateTabLabels();
+    }
+
+    private void rebuildOffers(List<Offer> current) {
+        offers = current;
+        listScroller.clearAllScrollViewChildren();
+        boolean found = false;
+        for (Offer offer : offers) {
+            var stack = offer.icon();
+            String name = stack.getHoverName().getString();
+            if (!query.isEmpty() && !name.toLowerCase(Locale.ROOT).contains(query)
+                    && !offer.id().toString().contains(query)) continue;
+            found = true;
+            UIElement row = new UIElement();
+            row.getLayout().widthPercent(100).height(ROW_HEIGHT).flexShrink(0)
+                    .flexDirection(FlexDirection.ROW).gapAll(PANEL_GAP).alignItems(AlignItems.CENTER);
+            UIElement icon = new UIElement();
+            icon.getLayout().width(ICON_SIZE).height(ICON_SIZE).flexShrink(0);
+            icon.style(style -> style.backgroundTexture(new ItemStackTexture(stack)));
+            boolean pending = offer.equals(confirming);
+            int quantity = pending && !wholeStack ? 1 : offer.count();
+            Label label = new Label().setValue(Component.literal(name + " ×" + quantity)
+                    .append(Component.translatable("gui.life_contract.shop.unit_price", offer.price())
+                            .withStyle(ChatFormatting.GOLD)));
+            label.getLayout().flexGrow(1).minWidth(0);
+            UiLayout.wrapText(label);
+            row.addChildren(icon, label);
+            if (pending) {
+                Button cancel = saleButton(Component.translatable("gui.life_contract.shop.cancel_sale"),
+                        () -> selectOffer(null, false));
+                Button confirm = saleButton(Component.translatable("gui.life_contract.shop.confirm_sale",
+                        (long) quantity * offer.price()).withStyle(ChatFormatting.GREEN), () -> sell(offer));
+                // 让确认键避开刚才点击的位置，双击不会直接卖出。
+                if (wholeStack || offer.count() == 1) row.addChildren(confirm, cancel);
+                else row.addChildren(cancel, confirm);
+            } else {
+                row.addChild(saleButton(Component.translatable("gui.life_contract.shop.sell_one"),
+                        () -> selectOffer(offer, false)));
+                if (offer.count() > 1) {
+                    row.addChild(saleButton(Component.translatable("gui.life_contract.shop.sell_stack",
+                            (long) offer.count() * offer.price()), () -> selectOffer(offer, true)));
+                }
+            }
+            listScroller.addScrollViewChild(row);
+        }
+        if (!found) {
+            listScroller.addScrollViewChild(sectionHeader(query.isEmpty()
+                    ? "gui.life_contract.shop.no_minerals" : "gui.life_contract.shop.no_results"));
+        }
+        updateTabLabels();
+    }
+
+    private Button saleButton(Component text, Runnable action) {
+        Button button = new Button().setText(text);
+        button.getLayout().width(76).height(ROW_HEIGHT).flexShrink(0);
+        button.setOnClick(event -> {
+            if (event.button == 0) action.run();
+        });
+        return button;
+    }
+
+    private void selectOffer(Offer offer, boolean all) {
+        confirming = offer;
+        wholeStack = all;
+        rebuildOffers(offers);
+    }
+
+    private void sell(Offer offer) {
+        if (!offer.equals(confirming)) return;
+        NetworkHandler.sendToServer(new MineralSalePayload(owner.containerMenu.containerId,
+                offer.slot(), offer.id(), offer.count(), offer.price(), wholeStack));
+        selectOffer(null, false);
     }
 
     private boolean matchesSearch(ShopProduct product) {
@@ -410,12 +498,20 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
         lastRefreshTick = player.tickCount;
 
         long balance = SublimationAccount.balance(player);
-        boolean materialsChanged = affordableOnly && (inventoryRevision != player.getInventory().getTimesChanged()
+        if (selected == ShopCategory.SELL) {
+            List<Offer> current = MineralSales.offers(player);
+            if (!current.equals(offers)) {
+                confirming = null;
+                rebuildOffers(current);
+            }
+        }
+        boolean materialsChanged = affordableOnly && selected != ShopCategory.SELL
+                && (inventoryRevision != player.getInventory().getTimesChanged()
                 || (feedbackRevision != lastSeenFeedbackRevision && feedbackSuccess));
         if (balance != displayedBalance || materialsChanged) {
             displayedBalance = balance;
             balanceLabel.setValue(balanceText(balance));
-            if (affordableOnly) {
+            if (affordableOnly && selected != ShopCategory.SELL) {
                 rebuildRows(player);
             } else {
                 for (RowBinding binding : rowBindings) {
@@ -467,7 +563,7 @@ public final class SublimationShopUIHolder implements PlayerUIMenuType.PlayerUIH
 
     private void updateTabLabels() {
         for (Map.Entry<ShopCategory, Button> entry : tabButtons.entrySet()) {
-            boolean active = query.isEmpty() && entry.getKey() == selected;
+            boolean active = entry.getKey() == selected && (query.isEmpty() || selected == ShopCategory.SELL);
             entry.getValue().setText(Component.literal(
                     (active ? "§e§l" : "§7") + Component.translatable(entry.getKey().labelKey()).getString()));
         }
