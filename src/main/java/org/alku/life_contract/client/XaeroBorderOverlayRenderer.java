@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
@@ -45,10 +46,11 @@ public final class XaeroBorderOverlayRenderer {
                 centerX, centerY, (size / 2.0 - 2) * scale, shape == 1);
 
         var border = mc.level.getWorldBorder();
-        drawBorder(graphics, view, border.getCenterX(), border.getCenterZ(), border.getSize(), 0xFFFF493F);
         double next = BorderStatusHUD.predictedSize();
+        drawBorder(graphics, view, border.getCenterX(), border.getCenterZ(), border.getSize(), 0xFFFF493F,
+                next > 0 ? 3 : 0);
         if (next > 0 && Math.abs(next - border.getSize()) > 0.1) {
-            drawBorder(graphics, view, border.getCenterX(), border.getCenterZ(), next, 0xFF45F6DD);
+            drawBorder(graphics, view, border.getCenterX(), border.getCenterZ(), next, 0xFF45F6DD, 12);
         }
 
         var drops = AirdropTrackClientHandler.getTarget().drops();
@@ -128,7 +130,41 @@ public final class XaeroBorderOverlayRenderer {
         g.fill(x - 2, y + 2, x + 2, y + 5, 0xFFFFAA21);
     }
 
-    private static void drawBorder(GuiGraphics graphics, View view, double x, double z, double size, int color) {
+    // 圈外指向最近的入圈点，圈内指向最近的边。两圈共用方向时错开箭头。
+    private static void drawEdgeHint(GuiGraphics graphics, View view, double x, double z, double half,
+                                     int color, int inset) {
+        double dx = view.originX - x;
+        double dz = view.originZ - z;
+        double edgeX = Math.clamp(dx, -half, half);
+        double edgeZ = Math.clamp(dz, -half, half);
+        if (edgeX == dx && edgeZ == dz) {
+            if (Math.abs(dx) > Math.abs(dz)) edgeX = Math.copySign(half, dx);
+            else edgeZ = Math.copySign(half, dz);
+        }
+        Point edge = view.project(x + edgeX, z + edgeZ);
+        double sx = edge.x - view.cx;
+        double sy = edge.y - view.cy;
+        double extent = view.round ? Math.hypot(sx, sy) : Math.max(Math.abs(sx), Math.abs(sy));
+        if (extent < MIN_SEGMENT_LENGTH) return;
+        double scale = Math.max(0, view.radius - inset) / extent;
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(view.cx + sx * scale, view.cy + sy * scale, 202);
+        pose.mulPose(Axis.ZP.rotation((float) Math.atan2(sy, sx)));
+        for (int i = -4; i <= 4; i++) {
+            int tip = -Math.abs(i);
+            graphics.fill(tip - 4, i - 1, tip + 1, i + 2, 0xFF180F18);
+        }
+        pose.translate(0, 0, 1);
+        for (int i = -4; i <= 4; i++) {
+            int tip = -Math.abs(i);
+            graphics.fill(tip - 3, i, tip, i + 1, color);
+        }
+        pose.popPose();
+    }
+
+    private static void drawBorder(GuiGraphics graphics, View view, double x, double z, double size,
+                                   int color, int hintInset) {
         double half = size / 2;
         Point[] corners = {
             view.project(x - half, z - half), view.project(x + half, z - half),
@@ -151,9 +187,11 @@ public final class XaeroBorderOverlayRenderer {
             }
         }
         if (!anyVisible) {
+            if (hintInset > 0) drawEdgeHint(graphics, view, x, z, half, color, hintInset);
             return;
         }
 
+        graphics.flush();
         graphics.enableScissor((int) left, (int) top, (int) Math.ceil(right), (int) Math.ceil(bottom));
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -176,8 +214,9 @@ public final class XaeroBorderOverlayRenderer {
         double dy = clipped[1].y - clipped[0].y;
         double length = Math.hypot(dx, dy);
         if (length < MIN_SEGMENT_LENGTH) return;
-        double nx = -dy / length;
-        double ny = dx / length;
+        // GUI 的 Y 轴向下，按屏幕坐标逆时针排列，避免正面被剔除。
+        double nx = dy / length;
+        double ny = -dx / length;
         vertex(buffer, matrix, clipped[0].x + nx, clipped[0].y + ny, color);
         vertex(buffer, matrix, clipped[0].x - nx, clipped[0].y - ny, color);
         vertex(buffer, matrix, clipped[1].x - nx, clipped[1].y - ny, color);
