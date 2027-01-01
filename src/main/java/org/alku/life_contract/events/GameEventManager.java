@@ -45,8 +45,8 @@ import java.util.stream.Collectors;
 public final class GameEventManager {
     private static final long INITIAL_DEBUFF_PROTECTION_SECONDS = 120L;
     private static final long GAME_START_DAMAGE_PROTECTION_SECONDS = 10L;
-    /** 开局迁移时参赛玩家相对边界中心的最大偏移，必须小于边界半边长（600/2=300）。 */
-    private static final double GAME_START_RELOCATION_RADIUS = 240.0D;
+    /** 开局迁移时，每侧预留边长的 10% 作为安全距离。 */
+    private static final double GAME_START_RELOCATION_RADIUS = BorderManager.GAME_BORDER_INITIAL_SIZE * 0.4D;
     private static boolean gameActive;
     private static boolean gamePaused;
     private static long gameStartTick;
@@ -120,12 +120,14 @@ public final class GameEventManager {
         WorldEventManager.startGame(gameLevel, gameStartPlayerIds.size());
         org.alku.life_contract.WaypointSync.broadcast();
         syncToAllClients();
+        int borderSize = (int) BorderManager.GAME_BORDER_INITIAL_SIZE;
         return new StartResult(
                 true,
                 allocation.players(),
                 allocation.teams(),
                 allocation.message() + "；" + portal.message()
-                        + "；边界已以末地要塞传送门为中心设置为 600×600，参赛玩家已迁入边界内");
+                        + "；边界以末地要塞传送门为中心，大小为 " + borderSize + "×" + borderSize
+                        + "，参赛玩家已迁入边界内");
     }
 
     private static void relocateParticipantsInsideBorder(ServerLevel level, double previousCenterX,
