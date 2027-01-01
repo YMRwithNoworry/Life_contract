@@ -22,8 +22,8 @@ requireText(modClass, "EntityAttributeModificationEvent event", "attribute modif
 requireText(modClass, "event.add(EntityType.PLAYER,", "player attribute override");
 requireText(modClass, "Attributes.MAX_HEALTH,", "max health attribute target");
 
-// 玩家挖掘速度 2.5 倍（原版 Player#getDigSpeed 末尾乘 BLOCK_BREAK_SPEED）
-requireText(modClass, "public static final double PLAYER_BLOCK_BREAK_SPEED = 2.5D;",
+// 玩家挖掘速度 5.0 倍（原版 Player#getDigSpeed 末尾乘 BLOCK_BREAK_SPEED）
+requireText(modClass, "public static final double PLAYER_BLOCK_BREAK_SPEED = 5.0D;",
   "player block break speed constant");
 requireText(modClass, "Attributes.BLOCK_BREAK_SPEED,", "block break speed attribute target");
 requireText(modClass, "PLAYER_BLOCK_BREAK_SPEED);", "block break speed attribute value");
