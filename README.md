@@ -192,6 +192,7 @@ Events run automatically alongside a match and pause together with it. The event
 
 | Event | Trigger | Effect |
 |:---:|:---|:---|
+| **Scavenger Bounty** | Random draw or every second elimination when available | For 5 minutes, the highest K/D player glows and gains Speed II and Resistance I. A red crosshair tracks them on Xaero’s minimap in the same dimension. Their killer permanently gains 10 max health. |
 | **Purification Rift** | Minute 9 | Spawns `3` safe bubbles of `15` blocks radius for `60` seconds; players inside keep Regeneration II and Saturation III. |
 | **Endgame Overload** | `3` players left | World-border damage is increased by `100%` until the match ends. |
 
@@ -211,8 +212,8 @@ Events run automatically alongside a match and pause together with it. The event
 * `/contract team split <count>`: Automatically divide players into teams.
 * `/contract spawn_shop`: Spawn the shop villager.
 * `/contract toggle_mineral <on|off>`: Global switch for all mineral generators.
-* `/contract event trigger <event>`: Force-trigger a game event (`purification_rift`, `endgame_overload`).
-* `/contract event stop <event>`: Stop a running game event.
+* `/contract game event trigger <event>`: Force-trigger a game event (`bounty`, `purification_rift`, `endgame_overload`).
+* `/contract game event stop <event>`: Stop a running game event.
 * `/contract perf`: Print server TPS, entity spawn/despawn rates, per-dimension entity counts, the composition of loaded entities (total / never-despawn / tagged by this mod), and the mod's internal index sizes (run twice to get a sample).
 * `/contract perf on|off`: Toggle per-section timing of the mod's hot paths (off by default and zero-cost while off). While on, `/contract perf` also ranks entity types by net growth, which points at whatever is piling up. `/contract perf reset` clears the counters.
 * `/contract perf watchdog on|off`: The lag watchdog (on by default) writes the same diagnosis into the server log when TPS stays under 15 for three seconds, at most once every five minutes, and switches section timing on so later reports include per-section cost.

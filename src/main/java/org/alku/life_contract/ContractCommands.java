@@ -340,6 +340,14 @@ public class ContractCommands {
         private static int triggerEvent(CommandContext<net.minecraft.commands.CommandSourceStack> context, String eventName) {
                 ServerLevel level = context.getSource().getLevel();
                 switch (eventName.toLowerCase()) {
+                        case "bounty" -> {
+                                if (!org.alku.life_contract.events.WorldEventManager.triggerBounty()) {
+                                        context.getSource().sendFailure(Component.literal(
+                                                "§c需在进行中的对局内触发，至少有两名存活玩家且当前没有悬赏。"));
+                                        return 0;
+                                }
+                                return 1;
+                        }
                         case "purification_rift" -> {
                                 org.alku.life_contract.events.WorldEventManager.forceTriggerPurificationRift(level);
                                 context.getSource().sendSuccess(() ->
@@ -355,7 +363,7 @@ public class ContractCommands {
                         default -> {
                                 context.getSource().sendFailure(Component.literal("§c未知事件: " + eventName));
                                 context.getSource().sendSuccess(() ->
-                                        Component.literal("§7可用事件: purification_rift, endgame_overload"), false);
+                                        Component.literal("§7可用事件: bounty, purification_rift, endgame_overload"), false);
                                 return 0;
                         }
                 }
@@ -363,12 +371,13 @@ public class ContractCommands {
 
         private static int stopEvent(CommandContext<net.minecraft.commands.CommandSourceStack> context, String eventName) {
                 switch (eventName.toLowerCase()) {
+                        case "bounty" -> org.alku.life_contract.events.WorldEventManager.stopBounty();
                         case "purification_rift" -> org.alku.life_contract.events.WorldEventManager.stopPurificationRift();
                         case "endgame_overload" -> org.alku.life_contract.events.WorldEventManager.stopEndgameOverload();
                         default -> {
                                 context.getSource().sendFailure(Component.literal("§c未知事件: " + eventName));
                                 context.getSource().sendSuccess(() ->
-                                        Component.literal("§7可用事件: purification_rift, endgame_overload"), false);
+                                        Component.literal("§7可用事件: bounty, purification_rift, endgame_overload"), false);
                                 return 0;
                         }
                 }

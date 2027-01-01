@@ -40,6 +40,19 @@ public final class EventHUD {
     private static List<StatusLine> cachedStatusLines = List.of();
     private static int lastStatusRefreshTick = -1000;
 
+    private static EventSyncPayload.Bounty bounty;
+
+    static EventSyncPayload.Bounty bounty() {
+        return bounty;
+    }
+
+    public static void clearEvents() {
+        bounty = null;
+        cachedStatusLines = List.of();
+        lastStatusRefreshTick = -1000;
+        ClientDataStorage.setEventData(false, false, 0, List.of(), false);
+    }
+
     private EventHUD() {
     }
 
@@ -53,6 +66,8 @@ public final class EventHUD {
 
     /** 接收到服务端事件同步包时刷新客户端事件状态。 */
     public static void update(EventSyncPayload payload) {
+        bounty = payload.bounty();
+        lastStatusRefreshTick = -1000;
         ClientDataStorage.setEventData(
                 payload.gameActive(),
                 payload.purificationRiftActive(),
@@ -72,7 +87,7 @@ public final class EventHUD {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || minecraft.options.hideGui) return;
 
-        if (minecraft.player.tickCount - lastStatusRefreshTick >= CONTENT_REFRESH_TICKS) {
+        if (minecraft.player.tickCount < lastStatusRefreshTick || minecraft.player.tickCount - lastStatusRefreshTick >= CONTENT_REFRESH_TICKS) {
             lastStatusRefreshTick = minecraft.player.tickCount;
             cachedStatusLines = buildStatusLines(minecraft);
         }
@@ -96,6 +111,17 @@ public final class EventHUD {
         boolean hasAnyEvent = false;
 
         addLine(lines, minecraft, "§6== 游戏事件 ==", LINE_HEIGHT + 2);
+
+        if (bounty != null) {
+            hasAnyEvent = true;
+            int seconds = bounty.seconds();
+            String timer = seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60;
+            addEvent(lines, minecraft, "§c[清道夫悬赏] §e" + timer,
+                    "  §f目标 §c" + bounty.name() + " §a+10 生命上限");
+            if (!minecraft.level.dimension().location().equals(bounty.dimension())) {
+                addLine(lines, minecraft, "  §7目标位于其他维度", LINE_HEIGHT);
+            }
+        }
 
         if (ClientDataStorage.isPurificationRiftActive()) {
             hasAnyEvent = true;

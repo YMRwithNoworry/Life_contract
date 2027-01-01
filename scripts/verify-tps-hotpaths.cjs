@@ -56,7 +56,8 @@ requireText(smelter, "if (tickCount % 40 != 0)", "smelter throttled");
 forbidText(smelter, "inventory = TeamInventory.getOrCreate(player);", "smelter must not create inventories");
 
 // 4) 事件系统热路径降频
-requireText(events, "if (currentTick % 10L == 0L) {\n            syncToClients();", "event sync cadence");
+requireText(events, "if (currentTick % 5 == 0) {\n                syncToClients();", "bounty position cadence");
+requireText(events, "if (bounty == null && currentTick % 10L == 0L) {\n            syncToClients();", "event sync cadence");
 requireText(events, "if (currentTick % 10L == 0L) {\n                AABB bounds = bubble.getBounds();", "bubble query cadence");
 
 

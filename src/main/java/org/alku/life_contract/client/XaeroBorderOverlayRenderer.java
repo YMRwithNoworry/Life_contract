@@ -53,7 +53,9 @@ public final class XaeroBorderOverlayRenderer {
 
         var drops = AirdropTrackClientHandler.getTarget().drops();
         boolean portal = mc.level.dimension() == Level.OVERWORLD && ClientDataStorage.hasWaypoints();
-        if (!portal && drops.isEmpty()) return;
+        var bounty = EventHUD.bounty();
+        boolean showTarget = bounty != null && mc.level.dimension().location().equals(bounty.dimension());
+        if (!portal && drops.isEmpty() && !showTarget) return;
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 205);
         for (long pos : drops) {
@@ -63,6 +65,16 @@ public final class XaeroBorderOverlayRenderer {
         if (portal) {
             Point point = view.marker(ClientDataStorage.getPortalX() + 0.5, ClientDataStorage.getPortalZ() + 0.5);
             drawEye(graphics, (int) Math.round(point.x), (int) Math.round(point.y));
+        }
+        if (showTarget) {
+            Point point = view.marker(bounty.position().getX() + 0.5, bounty.position().getZ() + 0.5);
+            drawBounty(graphics, (int) Math.round(point.x), (int) Math.round(point.y));
+            String coordinates = "悬赏 " + bounty.position().toShortString();
+            int labelX = (int) Math.round(centerX);
+            int labelY = (int) Math.round(centerY + (point.y < centerY ? view.radius - 15 : 6 - view.radius));
+            int halfWidth = mc.font.width(coordinates) / 2 + 3;
+            graphics.fill(labelX - halfWidth, labelY - 2, labelX + halfWidth, labelY + 10, 0xBC240710);
+            graphics.drawCenteredString(mc.font, coordinates, labelX, labelY, 0xFFFFDADB);
         }
         graphics.pose().popPose();
     }
@@ -84,6 +96,16 @@ public final class XaeroBorderOverlayRenderer {
             if (extent <= limit) return point;
             return new Point(cx + dx * limit / extent, cy + dy * limit / extent);
         }
+    }
+
+    private static void drawBounty(GuiGraphics g, int x, int y) {
+        g.renderOutline(x - 5, y - 5, 11, 11, 0xFF360610);
+        g.renderOutline(x - 4, y - 4, 9, 9, 0xFFFF254D);
+        g.fill(x - 1, y - 1, x + 2, y + 2, 0xFFFFFFFF);
+        g.fill(x, y - 6, x + 1, y - 2, 0xFFFFE9CD);
+        g.fill(x, y + 3, x + 1, y + 7, 0xFFFFE9CD);
+        g.fill(x - 6, y, x - 2, y + 1, 0xFFFFE9CD);
+        g.fill(x + 3, y, x + 7, y + 1, 0xFFFFE9CD);
     }
 
     private static void drawEye(GuiGraphics g, int x, int y) {

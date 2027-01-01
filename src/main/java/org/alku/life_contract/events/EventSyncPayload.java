@@ -1,5 +1,7 @@
 package org.alku.life_contract.events;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -14,8 +16,10 @@ import java.util.List;
  */
 public record EventSyncPayload(boolean gameActive,
                                boolean purificationRiftActive, int safeBubbleRemaining, List<Bubble> bubbles,
-                               boolean endgameOverloadActive)
+                               boolean endgameOverloadActive, Bounty bounty)
         implements CustomPacketPayload {
+
+    public record Bounty(String name, int seconds, ResourceLocation dimension, BlockPos position) {}
 
     /** 安全气泡的客户端数据：坐标、半径与配色索引。 */
     public record Bubble(int x, int y, int z, float radius, int colorIndex) {
@@ -27,26 +31,13 @@ public record EventSyncPayload(boolean gameActive,
 
     public EventSyncPayload(FriendlyByteBuf buffer) {
         this(
-                readGameActive(buffer),
+                buffer.readBoolean(),
                 buffer.readBoolean(),
                 buffer.readVarInt(),
                 readBubbles(buffer),
-                readEndgameOverload(buffer));
-    }
-
-    // 保留旧版事件包中已移除事件的两个占位字段，避免后续字段错位。
-    private static boolean readGameActive(FriendlyByteBuf buffer) {
-        boolean active = buffer.readBoolean();
-        buffer.readBoolean();
-        buffer.readVarInt();
-        return active;
-    }
-
-    private static boolean readEndgameOverload(FriendlyByteBuf buffer) {
-        // 兼容旧版在终局状态前写入的标记和目标名。
-        buffer.readBoolean();
-        buffer.readUtf(32);
-        return buffer.readBoolean();
+                buffer.readBoolean(),
+                buffer.readNullable(buf -> new Bounty(buf.readUtf(32), buf.readVarInt(),
+                        buf.readResourceLocation(), buf.readBlockPos())));
     }
 
     private static List<Bubble> readBubbles(FriendlyByteBuf buffer) {
@@ -62,8 +53,6 @@ public record EventSyncPayload(boolean gameActive,
 
     public void encode(FriendlyByteBuf buffer) {
         buffer.writeBoolean(gameActive);
-        buffer.writeBoolean(false);
-        buffer.writeVarInt(0);
         buffer.writeBoolean(purificationRiftActive);
         buffer.writeVarInt(safeBubbleRemaining);
 
@@ -76,9 +65,13 @@ public record EventSyncPayload(boolean gameActive,
             buffer.writeVarInt(bubble.colorIndex());
         }
 
-        buffer.writeBoolean(false);
-        buffer.writeUtf("", 32);
         buffer.writeBoolean(endgameOverloadActive);
+        buffer.writeNullable(bounty, (buf, target) -> {
+            buf.writeUtf(target.name(), 32);
+            buf.writeVarInt(target.seconds());
+            buf.writeResourceLocation(target.dimension());
+            buf.writeBlockPos(target.position());
+        });
     }
 
     @Override

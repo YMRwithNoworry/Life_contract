@@ -42,7 +42,7 @@ requireText(manager, "refreshBubbleEffect(player, MobEffects.REGENERATION, 1)", 
 requireText(manager, "refreshBubbleEffect(player, MobEffects.SATURATION, 2)", "bubble saturation");
 
 // 孢潮推进、孢子雨与「缓慢感染」效果已经移除，别被加回来
-for (const removed of ["bounty", "Bounty", "BOUNTY", "清道夫悬赏", "sporeSurge", "SporeSurge", "SPORE_SURGE", "spore_surge", "孢潮推进", "sporeRain", "SPORE_RAIN", "孢子雨", "SLOW_INFECTION", "slow_infection"]) {
+for (const removed of ["sporeSurge", "SporeSurge", "SPORE_SURGE", "spore_surge", "孢潮推进", "sporeRain", "SPORE_RAIN", "孢子雨", "SLOW_INFECTION", "slow_infection"]) {
   for (const [name, source] of [["WorldEventManager", manager], ["EventSyncPayload", payload],
                                 ["EventHUD", hud], ["ClientDataStorage", client], ["ContractCommands", commands]]) {
     if (source.includes(removed)) {
@@ -50,6 +50,19 @@ for (const removed of ["bounty", "Bounty", "BOUNTY", "清道夫悬赏", "sporeSu
     }
   }
 }
+
+const bounty = read("src/main/java/org/alku/life_contract/events/ScavengerBounty.java");
+const map = read("src/main/java/org/alku/life_contract/client/XaeroBorderOverlayRenderer.java");
+requireText(bounty, "DURATION_TICKS = 5 * 60 * 20", "five-minute bounty");
+requireText(bounty, "HEALTH_REWARD = 10.0", "ten health points");
+for (const effect of ["GLOWING, 0", "MOVEMENT_SPEED, 1", "DAMAGE_RESISTANCE, 0"]) {
+  requireText(bounty, "refresh(target, MobEffects." + effect, "bounty effect");
+}
+requireText(manager, "ScavengerBounty.reward(killer)", "bounty payout");
+requireText(manager, "bounty.targetId.equals(victim.getUUID())", "only the marked death pays");
+requireText(payload, "buf.writeBlockPos(target.position())", "bounty coordinates");
+requireText(map, "drawBounty(graphics", "bounty minimap icon");
+requireText(commands, "WorldEventManager.triggerBounty()", "bounty command");
 
 // 同步与 UI 接线
 requireText(payload, 'NetworkHandler.type("event_status")', "event payload id");

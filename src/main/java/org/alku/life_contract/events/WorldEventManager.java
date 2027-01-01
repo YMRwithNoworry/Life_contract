@@ -14,7 +14,10 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -28,6 +31,9 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * 游戏事件系统（对应 `杂物/table-7b913f6a-5239-449c-947d-9da551655309.csv` 的设计）：
@@ -59,7 +65,7 @@ public final class WorldEventManager {
     private static final int BUBBLE_OUTLINE_INTERVAL_TICKS = 8;
 
     private static final String[] EVENT_NAMES = {
-        "purification_rift", "endgame_overload"
+        "bounty", "purification_rift", "endgame_overload"
     };
 
     private static final Random RANDOM = new Random();
@@ -67,6 +73,10 @@ public final class WorldEventManager {
     private static boolean active;
     private static ServerLevel level;
     private static int initialPlayerCount;
+    private static ScavengerBounty bounty;
+    private static int eliminations;
+    private static final Map<UUID, Integer> kills = new HashMap<>();
+    private static final Map<UUID, Integer> deaths = new HashMap<>();
 
     private static boolean purificationRiftActive;
     private static boolean purificationRiftScheduled;
@@ -78,7 +88,7 @@ public final class WorldEventManager {
     private static final List<SafeBubble> safeBubbles = new ArrayList<>();
 
     private static long lastRandomEventTick = -1L;
-    private static String lastSyncSignature = "";
+    private static EventSyncPayload lastSync;
 
     private WorldEventManager() {
     }
@@ -115,6 +125,7 @@ public final class WorldEventManager {
 
     /** 对局开始时清空上一局的事件状态。 */
     public static void startGame(ServerLevel gameLevel, int participantCount) {
+        resetBounties();
         active = true;
         level = gameLevel;
         initialPlayerCount = participantCount;
@@ -128,11 +139,12 @@ public final class WorldEventManager {
 
         safeBubbles.clear();
         lastRandomEventTick = -1L;
-        lastSyncSignature = "";
+        lastSync = null;
     }
 
     /** 对局结束时清理所有事件。 */
     public static void reset() {
+        resetBounties();
         purificationRiftActive = false;
         purificationRiftScheduled = false;
         purificationRiftStopped = false;
@@ -140,7 +152,7 @@ public final class WorldEventManager {
         endgameOverloadStopped = false;
         safeBubbles.clear();
         lastRandomEventTick = -1L;
-        lastSyncSignature = "";
+        lastSync = null;
         active = false;
         // 先同步清空后的状态，再释放关卡引用
         syncToClients();
@@ -218,9 +230,19 @@ public final class WorldEventManager {
     }
 
     private static void tickEvents(ServerTickEvent.Post event) {
-        if (level == null || event.getServer().overworld() != level) return;
+        if (level == null || event.getServer() != level.getServer()) return;
 
         long currentTick = level.getGameTime();
+        if (bounty != null) {
+            ServerPlayer target = bountyTarget();
+            if (target == null || !target.isAlive() || !isActiveGamePlayer(target)) {
+                finishBounty("目标已离场，悬赏结束。");
+            } else if (!bounty.tick(target, GameEventManager.isGamePaused())) {
+                finishBounty("目标存活了 5 分钟，悬赏到期。");
+            } else if (currentTick % 5 == 0) {
+                syncToClients();
+            }
+        }
         // 对局进行中才按时间推进自动事件；管理指令强制触发的事件不受此限制
         if (active) {
             if (!GameEventManager.isGameActive() || GameEventManager.isGamePaused()) return;
@@ -230,7 +252,7 @@ public final class WorldEventManager {
         tickSafeBubbles(currentTick);
 
         // 同步只在可见状态变化时发包，这里放缓检查频率即可
-        if (currentTick % 10L == 0L) {
+        if (bounty == null && currentTick % 10L == 0L) {
             syncToClients();
         }
     }
@@ -262,10 +284,107 @@ public final class WorldEventManager {
     }
 
     private static void tryTriggerRandomEvent(long currentTick) {
-        if (purificationRiftActive || purificationRiftStopped || RANDOM.nextDouble() > RANDOM_EVENT_CHANCE) return;
+        if (RANDOM.nextDouble() > RANDOM_EVENT_CHANCE) return;
+        boolean canOpenRift = !purificationRiftActive && !purificationRiftStopped;
+        if (bounty == null && (!canOpenRift || RANDOM.nextBoolean()) && triggerBounty()) {
+            lastRandomEventTick = currentTick;
+            return;
+        }
+        if (!canOpenRift) return;
         triggerPurificationRift();
         broadcast(Component.literal("§b[随机事件] §f净化裂隙突然开启！"));
         lastRandomEventTick = currentTick;
+    }
+
+    // ==================== 清道夫悬赏 ====================
+
+    private static ServerPlayer bountyTarget() {
+        return bounty == null || level == null ? null : level.getServer().getPlayerList().getPlayer(bounty.targetId);
+    }
+
+    private static void resetBounties() {
+        ServerPlayer target = bountyTarget();
+        if (target != null) bounty.clearEffects(target);
+        bounty = null;
+        eliminations = 0;
+        kills.clear();
+        deaths.clear();
+    }
+
+    public static boolean triggerBounty() {
+        if (!active || bounty != null || GameEventManager.isGamePaused()) return false;
+        var candidates = new ArrayList<ServerPlayer>();
+        for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+            if (GameEventManager.isPlayerPartOfGame(player.getUUID()) && player.isAlive()
+                    && isActiveGamePlayer(player)) candidates.add(player);
+        }
+        if (candidates.size() < 2) return false;
+        Collections.shuffle(candidates, RANDOM);
+        ServerPlayer target = Collections.max(candidates, java.util.Comparator.comparingDouble(player -> {
+            UUID id = player.getUUID();
+            return (double) kills.getOrDefault(id, 0) / Math.max(1, deaths.getOrDefault(id, 0));
+        }));
+        bounty = new ScavengerBounty(target);
+        announceBounty("目标 §c" + target.getGameProfile().getName() + "§f，限时 5 分钟。击杀奖励 §a+10 生命上限§f。");
+        syncToClients();
+        return true;
+    }
+
+    public static void stopBounty() {
+        finishBounty("管理员已停止悬赏。");
+    }
+
+    private static void announceBounty(String message) {
+        level.getServer().getPlayerList().broadcastSystemMessage(Component.literal("§6[清道夫悬赏] §f" + message), false);
+    }
+
+    private static void finishBounty(String message) {
+        if (bounty == null) return;
+        ServerPlayer target = bountyTarget();
+        if (target != null) bounty.clearEffects(target);
+        bounty = null;
+        announceBounty(message);
+        syncToClients();
+    }
+
+    @SubscribeEvent
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && bounty != null
+                && bounty.targetId.equals(player.getUUID())) {
+            finishBounty("目标已下线，悬赏结束。");
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClone(PlayerEvent.Clone event) {
+        if (event.getOriginal() instanceof ServerPlayer original && event.getEntity() instanceof ServerPlayer player) {
+            ScavengerBounty.copyReward(original, player);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onPlayerDeath(LivingDeathEvent event) {
+        if (!active || !(event.getEntity() instanceof ServerPlayer victim)
+                || !GameEventManager.isPlayerPartOfGame(victim.getUUID())) return;
+        deaths.merge(victim.getUUID(), 1, Integer::sum);
+        ServerPlayer killer = event.getSource().getEntity() instanceof ServerPlayer player
+                && player != victim ? player : null;
+        if (killer != null) kills.merge(killer.getUUID(), 1, Integer::sum);
+
+        boolean wasTarget = bounty != null && bounty.targetId.equals(victim.getUUID());
+        if (wasTarget) {
+            if (killer != null) {
+                ScavengerBounty.reward(killer);
+                finishBounty("§e" + killer.getGameProfile().getName() + "§f 击杀了目标 §c"
+                        + victim.getGameProfile().getName() + "§f，永久获得 §a+10 生命上限§f。");
+            } else {
+                finishBounty("目标死亡，无人获得奖励。");
+            }
+        }
+        if (victim.isSpectator()) {
+            eliminations++;
+            if (eliminations % 2 == 0 && !wasTarget) triggerBounty();
+        }
     }
 
     // ==================== 净化裂隙 ====================
@@ -416,17 +535,17 @@ public final class WorldEventManager {
                 (int) pos.x, (int) pos.y, (int) pos.z, (float) bubble.getRadius(), bubble.getColorIndex()));
         }
 
+        ServerPlayer target = bountyTarget();
+        EventSyncPayload.Bounty mark = target == null ? null : bounty.snapshot(target);
         // 只有可见状态发生变化时才发包，避免空转刷屏
-        String signature = GameEventManager.isGameActive() + "|" + isPurificationRiftActive() + "|"
-                + getSafeBubbleRemainingSeconds() + "|" + bubbles.size() + "|" + isEndgameOverloadActive();
-        if (signature.equals(lastSyncSignature)) return;
-        lastSyncSignature = signature;
-
-        NetworkHandler.sendToAllPlayers(new EventSyncPayload(
+        var payload = new EventSyncPayload(
             GameEventManager.isGameActive(),
             isPurificationRiftActive(),
             getSafeBubbleRemainingSeconds(),
             bubbles,
-            isEndgameOverloadActive()));
+            isEndgameOverloadActive(), mark);
+        if (payload.equals(lastSync)) return;
+        lastSync = payload;
+        NetworkHandler.sendToAllPlayers(payload);
     }
 }

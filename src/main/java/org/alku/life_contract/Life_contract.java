@@ -188,6 +188,7 @@ public class Life_contract {
             org.alku.life_contract.airdrop.network.AirdropTrackClientHandler.clearTarget();
             org.alku.life_contract.client.BorderStatusHUD.update(org.alku.life_contract.border.BorderStatusPayload.INACTIVE);
             org.alku.life_contract.client.EventHUD.updateWaypoints(PacketSyncWaypoints.INACTIVE);
+            org.alku.life_contract.client.EventHUD.clearEvents();
             ContractHUD.invalidateCache();
         }
     }
