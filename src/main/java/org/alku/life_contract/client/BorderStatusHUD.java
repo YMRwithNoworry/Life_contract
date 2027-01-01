@@ -111,11 +111,11 @@ public final class BorderStatusHUD {
         // 箭头使用即时绘制，先刷新批次，确保它绘制在面板与文字之上
         graphics.flush();
         drawArrow(graphics, panelLeft + BADGE_SLOT / 2.0F + 1.0F, panelTop + PANEL_HEIGHT / 2.0F,
-                ARROW_SIZE * arrowScale, arrowAngle(minecraft, partial), accent);
+                ARROW_SIZE * arrowScale, arrowAngle(minecraft, partial, dirX, dirZ), accent);
     }
 
     /** 计算箭头在屏幕上的旋转角度：0 表示正前方，正值表示目标在玩家右侧。 */
-    private static float arrowAngle(Minecraft minecraft, float partial) {
+    static float arrowAngle(Minecraft minecraft, float partial, float dirX, float dirZ) {
         float forward = 0.0F;
         float right = 0.0F;
         if (dirX != 0.0F || dirZ != 0.0F) {
@@ -129,7 +129,7 @@ public final class BorderStatusHUD {
         return (float) Math.atan2(right, forward);
     }
 
-    private static void drawArrow(GuiGraphics graphics, float centerX, float centerY, float size, float angle,
+    static void drawArrow(GuiGraphics graphics, float centerX, float centerY, float size, float angle,
                                   int color) {
         Matrix4f matrix = graphics.pose().last().pose();
         RenderSystem.enableBlend();

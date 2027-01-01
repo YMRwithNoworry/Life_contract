@@ -7,7 +7,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.alku.life_contract.airdrop.entity.AirdropEntity;
 import org.alku.life_contract.airdrop.network.AirdropPayload;
@@ -20,8 +19,8 @@ public class AirdropNavigator {
 
     private static final Set<UUID> particlesEnabled = new HashSet<>();
 
-    /** 当前正在被追踪线指向的玩家：只有它们需要在丢失目标时收一次清除包。 */
-    private static final Set<UUID> trackingActive = new HashSet<>();
+    /** 缓存最后一次同步的目标，落地后仅在切换目标或导航模式时发包。 */
+    private static final Map<UUID, AirdropPayload> trackingActive = new HashMap<>();
 
     /** 诱饵信号按维度隔离，修复跨维度串扰 bug */
     private static final Map<ResourceLocation, Map<String, DecoySignal>> decoySignals = new ConcurrentHashMap<>();
@@ -76,7 +75,6 @@ public class AirdropNavigator {
             particlesEnabled.add(player.getUUID());
         } else {
             particlesEnabled.remove(player.getUUID());
-            trackingActive.remove(player.getUUID());
         }
     }
 
@@ -165,66 +163,36 @@ public class AirdropNavigator {
 
         List<DecoySignal> activeDecoys = getActiveDecoySignals(level);
 
-        // 既没有目标也没有追踪线时直接返回，连玩家列表都不必遍历
+        // 既没有目标也没有待清除的导航时直接返回，连玩家列表都不必遍历
         if (activeAirdrops.isEmpty() && activeDecoys.isEmpty() && trackingActive.isEmpty()) {
             return;
         }
 
-        if (activeAirdrops.isEmpty() && activeDecoys.isEmpty()) {
-            // 没有空投时只给“当前确实有追踪线”的玩家发一次清除包，
-            // 否则每 5 tick 都会给每个开启导航的玩家重复发送空包。
-            if (!trackingActive.isEmpty()) {
-                for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
-                    if (player.level() != level) continue;
-                    if (trackingActive.remove(player.getUUID())) {
-                        NetworkHandler.sendToPlayer(player, AirdropPayload.clear());
-                    }
-                }
-                trackingActive.clear();
-            }
-            return;
-        }
-
-        for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
-            if (player.level() != level) continue;
-
-            AirdropEntity nearestAirdrop = activeAirdrops.stream()
-                    .min(Comparator.comparingDouble(a -> a.distanceToSqr(player)))
+        for (ServerPlayer player : level.players()) {
+            // 与 HUD 保持一致，按落点的水平距离选最近的空投。
+            AirdropEntity nearest = activeAirdrops.stream()
+                    .min(Comparator.comparingDouble(drop -> player.distanceToSqr(
+                            drop.getX(), player.getY(), drop.getZ())))
                     .orElse(null);
 
-            DecoySignal nearestDecoy = findNearestDecoyForPlayer(player, activeDecoys);
-
-            if (nearestAirdrop != null) {
-                double distance = Math.sqrt(nearestAirdrop.distanceToSqr(player));
-                String direction = getDirectionToAirdrop(player, nearestAirdrop);
-
-                // 动作栏每 10 tick 提示一次即可，避免每 5 tick 刷一条消息
-                if (level.getGameTime() % 10L == 0L) {
-                    Component actionBarMsg = Component.literal(
-                            String.format("§6§l[空投导航] §e%.0fm §b%s", distance, direction));
-                    player.sendSystemMessage(actionBarMsg, true);
+            boolean line = isParticlesEnabled(player);
+            AirdropPayload target;
+            if (nearest != null) {
+                var mode = line ? AirdropPayload.Mode.WITH_LINE : AirdropPayload.Mode.HUD_ONLY;
+                target = new AirdropPayload(mode, nearest.position());
+            } else {
+                DecoySignal decoy = line ? findNearestDecoyForPlayer(player, activeDecoys) : null;
+                if (decoy == null) {
+                    if (trackingActive.remove(player.getUUID()) != null) {
+                        NetworkHandler.sendToPlayer(player, AirdropPayload.clear());
+                    }
+                    continue;
                 }
+                target = new AirdropPayload(AirdropPayload.Mode.DECOY, decoy.getPosition());
+            }
 
-                if (isParticlesEnabled(player)) {
-                    Vec3 targetPos = nearestAirdrop.position();
-                    NetworkHandler.sendToPlayer(player,
-                            new AirdropPayload(true, targetPos.x, targetPos.y, targetPos.z));
-                    trackingActive.add(player.getUUID());
-                }
-            } else if (nearestDecoy != null && isParticlesEnabled(player)) {
-                Vec3 decoyPos = nearestDecoy.getPosition();
-                double distance = player.position().distanceTo(decoyPos);
-
-                NetworkHandler.sendToPlayer(player,
-                        new AirdropPayload(true, decoyPos.x, decoyPos.y, decoyPos.z));
-                trackingActive.add(player.getUUID());
-
-                Component actionBarMsg = Component.literal(
-                        String.format("§d§l[伪装信号] §e%.0fm", distance));
-                player.sendSystemMessage(actionBarMsg, true);
-            } else if (isParticlesEnabled(player) && trackingActive.remove(player.getUUID())) {
-                // 该玩家刚刚失去目标，清除追踪线
-                NetworkHandler.sendToPlayer(player, AirdropPayload.clear());
+            if (!target.equals(trackingActive.put(player.getUUID(), target))) {
+                NetworkHandler.sendToPlayer(player, target);
             }
         }
     }
@@ -254,41 +222,5 @@ public class AirdropNavigator {
         }
 
         return nearest;
-    }
-
-    private static String getDirectionToAirdrop(Player player, AirdropEntity airdrop) {
-        Vec3 playerPos = player.position();
-        Vec3 airdropPos = airdrop.position();
-
-        double dx = airdropPos.x - playerPos.x;
-        double dz = airdropPos.z - playerPos.z;
-
-        double targetAngle = Math.toDegrees(Math.atan2(-dx, dz));
-        if (targetAngle < 0) targetAngle += 360;
-
-        float playerYaw = player.getYHeadRot();
-        double yaw = ((playerYaw % 360) + 360) % 360;
-
-        double relativeAngle = targetAngle - yaw;
-        if (relativeAngle > 180) relativeAngle -= 360;
-        if (relativeAngle < -180) relativeAngle += 360;
-
-        if (relativeAngle >= -22.5 && relativeAngle < 22.5) {
-            return "↑ 前";
-        } else if (relativeAngle >= 22.5 && relativeAngle < 67.5) {
-            return "↗ 右前";
-        } else if (relativeAngle >= 67.5 && relativeAngle < 112.5) {
-            return "→ 右";
-        } else if (relativeAngle >= 112.5 && relativeAngle < 157.5) {
-            return "↘ 右后";
-        } else if (relativeAngle >= 157.5 || relativeAngle < -157.5) {
-            return "↓ 后";
-        } else if (relativeAngle >= -157.5 && relativeAngle < -112.5) {
-            return "↙ 左后";
-        } else if (relativeAngle >= -112.5 && relativeAngle < -67.5) {
-            return "← 左";
-        } else {
-            return "↖ 左前";
-        }
     }
 }

@@ -4,9 +4,6 @@ import org.alku.life_contract.DisabledItems;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
-import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
-import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -95,23 +92,13 @@ public class AirdropEntity extends Entity implements MenuProvider, Container {
                 // 构建坐标信息
                 String posText = (int) this.getX() + ", " + (int) this.getY() + ", " + (int) this.getZ();
 
-                // 1. 聊天栏消息
                 Component chatMsg = Component.literal("§c§l[注意] §f空投已着陆! 坐标: §e" + posText);
-
-                // 2. Title (屏幕中央大字)
-                Component titleMsg = Component.literal("§4空投着陆!");
-                Component subTitleMsg = Component.literal("§e坐标: " + posText);
 
                 // 向全服玩家发送
                 this.level().players().forEach(p -> {
                     p.sendSystemMessage(chatMsg);
 
                     if (p instanceof ServerPlayer sp) {
-                        // 发送 Title
-                        sp.connection.send(new ClientboundSetTitlesAnimationPacket(10, 70, 20));
-                        sp.connection.send(new ClientboundSetTitleTextPacket(titleMsg));
-                        sp.connection.send(new ClientboundSetSubtitleTextPacket(subTitleMsg));
-
                         // 播放声音 (UI声音，确保能听到)
                         sp.playNotifySound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.MASTER, 1.0f, 1.0f);
                     }

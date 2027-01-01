@@ -38,7 +38,9 @@ requireText(navigator, "public static void trackAirdrop(Level level, Entity enti
 requireText(navigator, "public static void untrackAirdrop(Level level, Entity entity)", "registry remove");
 requireText(airdropEvents, "AirdropNavigator.trackAirdrop(event.getLevel(), event.getEntity())", "join hook");
 requireText(airdropEvents, "AirdropNavigator.untrackAirdrop(event.getLevel(), event.getEntity())", "leave hook");
-requireText(navigator, "level.getGameTime() % 10L == 0L", "action bar cadence");
+forbidText(navigator.slice(navigator.indexOf("public static void updateNavigation(")), "sendSystemMessage(", "navigation must not overwrite the action bar");
+requireText(navigator, "!target.equals(trackingActive.put(player.getUUID(), target))", "sync only on change");
+requireText(navigator, "AirdropPayload.Mode.HUD_ONLY", "navigation without world line");
 
 // 2) 契约模组 -> 玩家 的查找改为按 tick 缓存
 requireText(contractEvents, "public static ServerPlayer findPlayerForContractMod(", "cached lookup");

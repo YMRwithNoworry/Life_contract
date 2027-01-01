@@ -35,7 +35,7 @@ public class AirdropLineRenderer {
             return;
         }
 
-        Vec3 targetPos = AirdropTrackClientHandler.getTargetPos();
+        Vec3 targetPos = AirdropTrackClientHandler.getLineTarget();
         if (targetPos == null) {
             return;
         }

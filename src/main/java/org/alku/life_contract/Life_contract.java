@@ -185,6 +185,7 @@ public class Life_contract {
         @SubscribeEvent
         public static void onLoggingOut(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
             ClientDataStorage.clearPlayerData();
+            org.alku.life_contract.airdrop.network.AirdropTrackClientHandler.clearTarget();
             ContractHUD.invalidateCache();
         }
     }
