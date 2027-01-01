@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Set;
 
 public final class MineralSales {
+    private static final int SALE_PRICE_MULTIPLIER = 16;
+
     private MineralSales() {}
 
     // 部分模组未标记通用矿物标签，只补充明确的矿物，不把工具或技能水晶当材料。
@@ -45,6 +47,10 @@ public final class MineralSales {
     }
 
     private static int unitPrice(ItemStack stack) {
+        return basePrice(stack) * SALE_PRICE_MULTIPLIER;
+    }
+
+    private static int basePrice(ItemStack stack) {
         if (stack.isEmpty() || stack.isDamageableItem() || !stack.getComponentsPatch().isEmpty()) return 0;
         if (stack.is(Items.NETHERITE_INGOT)) return 32;
         if (stack.is(Items.ANCIENT_DEBRIS) || stack.is(Items.NETHERITE_SCRAP)) return 8;
