@@ -46,12 +46,16 @@ public final class MineralSales {
         return offers;
     }
 
+    static boolean isMineral(ItemStack stack) {
+        return stack.is(Items.GLOWSTONE_DUST) || basePrice(stack) > 0;
+    }
+
     private static int unitPrice(ItemStack stack) {
+        if (stack.isEmpty() || stack.isDamageableItem() || !stack.getComponentsPatch().isEmpty()) return 0;
         return basePrice(stack) * SALE_PRICE_MULTIPLIER;
     }
 
     private static int basePrice(ItemStack stack) {
-        if (stack.isEmpty() || stack.isDamageableItem() || !stack.getComponentsPatch().isEmpty()) return 0;
         if (stack.is(Items.NETHERITE_INGOT)) return 32;
         if (stack.is(Items.ANCIENT_DEBRIS) || stack.is(Items.NETHERITE_SCRAP)) return 8;
         if (stack.is(Items.DIAMOND) || stack.is(Tags.Items.ORES_DIAMOND)) return 8;

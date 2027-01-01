@@ -94,17 +94,9 @@ public final class ShopCatalog {
             new Entry("combat.ender_pearl", ShopCategory.COMBAT, GROUP_COMBAT,
                     () -> of(Items.ENDER_PEARL, 2), 40, 2, "ender_pearl"),
 
-            // ---------- 特殊：信号枪与稀有材料 ----------
+            // ---------- 特殊：信号枪与火药 ----------
             new Entry("special.flare_gun", ShopCategory.SPECIAL, GROUP_SPECIAL,
                     () -> new ItemStack(Airdrop.DISPOSABLE_FLARE_GUN.get()), 100, 1, "flare_gun"),
-            new Entry("special.iron_ingot", ShopCategory.SPECIAL, GROUP_SPECIAL,
-                    () -> of(Items.IRON_INGOT, 8), 24, 8, "iron_ingot"),
-            new Entry("special.gold_ingot", ShopCategory.SPECIAL, GROUP_SPECIAL,
-                    () -> of(Items.GOLD_INGOT, 4), 24, 4, "gold_ingot"),
-            new Entry("special.redstone", ShopCategory.SPECIAL, GROUP_SPECIAL,
-                    () -> of(Items.REDSTONE, 16), 10, 16, "redstone"),
-            new Entry("special.glowstone", ShopCategory.SPECIAL, GROUP_SPECIAL,
-                    () -> of(Items.GLOWSTONE_DUST, 8), 12, 8, "glowstone"),
             new Entry("special.gunpowder", ShopCategory.SPECIAL, GROUP_SPECIAL,
                     () -> of(Items.GUNPOWDER, 8), 12, 8, "gunpowder"));
 
@@ -168,6 +160,8 @@ public final class ShopCatalog {
             }
         }
 
+        // 客户端列表和服务端索引共用这一层过滤，动态商品也不能买入后直接回售。
+        products.removeIf(product -> MineralSales.isMineral(product.template()));
         return List.copyOf(products);
     }
 

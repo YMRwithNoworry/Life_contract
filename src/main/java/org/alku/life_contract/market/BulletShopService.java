@@ -220,7 +220,8 @@ public final class BulletShopService {
             return new PurchaseResult(false, Component.translatable("gui.life_contract.shop.invalid_item"));
         }
         ShopProduct product = shop.productById(productId);
-        if (product == null || (product.id().startsWith("ammo.contract.")
+        if (product == null || MineralSales.isMineral(product.template())
+                || (product.id().startsWith("ammo.contract.")
                 && !BuiltInRegistries.ITEM.getKey(product.template().getItem()).getNamespace()
                         .equals(ContractEvents.getEffectiveContractMod(player)))) {
             return new PurchaseResult(false, Component.translatable("gui.life_contract.shop.invalid_item"));
