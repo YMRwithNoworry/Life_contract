@@ -13,15 +13,10 @@ public final class LifeContractMixinPlugin implements IMixinConfigPlugin {
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         if (mixinClassName.startsWith("org.alku.life_contract.mixin.Xaero")) {
-            // 只查字节码，避免在 Mixin 准备阶段提前加载目标类。
-            var provider = org.spongepowered.asm.service.MixinService.getService().getBytecodeProvider();
-            try {
-                provider.getClassNode("xaero.hud.minimap.module.MinimapSession", false);
-                provider.getClassNode(targetClassName, false);
-                return true;
-            } catch (ClassNotFoundException | java.io.IOException ignored) {
-                return false;
-            }
+            // ModLauncher 不支持读取未转换字节码。只检查资源，避免提前加载 Mixin 目标。
+            ClassLoader loader = LifeContractMixinPlugin.class.getClassLoader();
+            return loader.getResource("xaero/hud/minimap/module/MinimapSession.class") != null
+                    && loader.getResource(targetClassName.replace('.', '/') + ".class") != null;
         }
         if (!ULTIMINE_MIXIN.equals(mixinClassName)
                 && !BORDER_WEAVER_MIXIN.equals(mixinClassName)) {
