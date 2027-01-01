@@ -19,7 +19,7 @@ public final class LifeContractConfigScreen {
                 .setTitle(Component.literal("生灵契约配置"));
         ConfigEntryBuilder entries = builder.entryBuilder();
         var general = builder.getOrCreateCategory(Component.literal("游戏与阵营"));
-        general.addEntry(entries.startIntSlider(Component.literal("随机队伍数量"), ModPoolConfig.getTeamCount(), 1, 32)
+        general.addEntry(entries.startIntSlider(Component.literal("自动分队数量上限"), ModPoolConfig.getTeamCount(), 1, 32)
                 .setDefaultValue(4).setSaveConsumer(ModPoolConfig::setTeamCount).build());
 
         var pool = builder.getOrCreateCategory(Component.literal("感染模组池"));

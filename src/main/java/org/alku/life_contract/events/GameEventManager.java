@@ -31,7 +31,6 @@ import org.alku.life_contract.world.SurfaceFinder;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -107,7 +106,8 @@ public final class GameEventManager {
                 registerParticipant(player);
             }
         }
-        initialTeamCount = new HashSet<>(gamePlayerTeams.values()).size();
+        initialTeamCount = allocation.teams();
+        refreshTeamBalance();
 
         // 边界中心必须与末地要塞传送门一致：终局要求传送门始终留在缩圈范围内，
         // 否则缩圈一开始传送门就落到圈外，玩家永远打不到终局。
@@ -193,7 +193,7 @@ public final class GameEventManager {
                     "感染模组池中没有已加载模组，请在模组配置页面勾选至少一个模组");
         }
 
-        int teamCount = Math.min(playerCount, Math.min(ModPoolConfig.getTeamCount(), loadedModCount));
+        int teamCount = TeamBalance.teamCount(playerCount, loadedModCount, ModPoolConfig.getTeamCount());
         return new StartResult(true, playerCount, teamCount, "");
     }
 
@@ -212,7 +212,7 @@ public final class GameEventManager {
 
         Collections.shuffle(players);
         Collections.shuffle(pool);
-        int teamCount = Math.min(players.size(), Math.min(ModPoolConfig.getTeamCount(), pool.size()));
+        int teamCount = TeamBalance.teamCount(players.size(), pool.size(), ModPoolConfig.getTeamCount());
         for (int index = 0; index < players.size(); index++) {
             ServerPlayer player = players.get(index);
             ServerPlayer leader = players.get(index % teamCount);
@@ -255,6 +255,7 @@ public final class GameEventManager {
                 .map(uuid -> currentLevel != null ? currentLevel.getServer().getPlayerList().getPlayer(uuid) : null)
                 .filter(java.util.Objects::nonNull)
                 .toList()) {
+            TeamBalance.apply(player, 0);
             org.alku.life_contract.PlayerLivesSystem.clearLives(player);
         }
         gameStartPlayerIds.clear();
@@ -442,42 +443,54 @@ public final class GameEventManager {
         }
     }
 
+    private static Map<UUID, List<ServerPlayer>> onlineTeams() {
+        Map<UUID, List<ServerPlayer>> teams = new LinkedHashMap<>();
+        for (ServerPlayer player : currentLevel.getServer().getPlayerList().getPlayers()) {
+            UUID team = gamePlayerTeams.get(player.getUUID());
+            if (team != null && !player.isSpectator() && !player.isCreative()) {
+                teams.computeIfAbsent(team, key -> new ArrayList<>()).add(player);
+            }
+        }
+        return teams;
+    }
+
+    private static void refreshTeamBalance() {
+        var teams = onlineTeams();
+        int largest = teams.values().stream().mapToInt(List::size).max().orElse(0);
+        for (ServerPlayer player : currentLevel.getServer().getPlayerList().getPlayers()) {
+            var members = teams.get(gamePlayerTeams.get(player.getUUID()));
+            double factor = members == null || player.isSpectator() || player.isCreative()
+                    ? 0 : TeamBalance.factor(members.size(), largest);
+            TeamBalance.apply(player, factor);
+        }
+    }
+
     public static boolean joinSmallestTeam(ServerPlayer player) {
         if (!gameActive) {
             player.sendSystemMessage(Component.literal("§c[生灵契约] 当前没有进行中的游戏。"));
             return false;
         }
 
-        List<ServerPlayer> participants = currentLevel.getServer().getPlayerList().getPlayers().stream()
-                .filter(p -> gameStartPlayerIds.contains(p.getUUID()))
-                .toList();
-        if (participants.isEmpty()) return false;
-
-        Map<UUID, List<ServerPlayer>> teams = new HashMap<>();
-        for (ServerPlayer participant : participants) {
-            UUID leader = ContractEvents.getLeaderUUID(participant);
-            teams.computeIfAbsent(leader != null ? leader : participant.getUUID(), key -> new ArrayList<>())
-                    .add(participant);
+        if (gameStartPlayerIds.contains(player.getUUID())) {
+            player.sendSystemMessage(Component.literal("§c[生灵契约] 你已参加本局，无法重复加入。"));
+            return false;
         }
 
-        UUID leader = teams.entrySet().stream()
+        var smallest = onlineTeams().entrySet().stream()
                 .min(Comparator.comparingInt(entry -> entry.getValue().size()))
-                .map(Map.Entry::getKey)
                 .orElse(null);
-        if (leader == null) return false;
+        if (smallest == null) return false;
 
-        ServerPlayer leaderPlayer = currentLevel.getServer().getPlayerList().getPlayer(leader);
+        UUID leader = smallest.getKey();
+        ServerPlayer member = smallest.getValue().getFirst();
         player.getPersistentData().putUUID(TeamOrganizerItem.TAG_LEADER_UUID, leader);
-        player.getPersistentData().putString(TeamOrganizerItem.TAG_LEADER_NAME,
-                leaderPlayer != null ? leaderPlayer.getGameProfile().getName() : leader.toString());
-        if (leaderPlayer != null) {
-            player.getPersistentData().putInt(TeamOrganizerItem.TAG_TEAM_NUMBER,
-                    leaderPlayer.getPersistentData().getInt(TeamOrganizerItem.TAG_TEAM_NUMBER));
-            player.getPersistentData().putString(org.alku.life_contract.SoulContractItem.TAG_CONTRACT_MOD,
-                    leaderPlayer.getPersistentData().getString(org.alku.life_contract.SoulContractItem.TAG_CONTRACT_MOD));
-        }
+        player.getPersistentData().putString(TeamOrganizerItem.TAG_LEADER_NAME, gamePlayerNames.get(leader));
+        player.getPersistentData().putInt(TeamOrganizerItem.TAG_TEAM_NUMBER, gameTeamNumbers.get(leader));
+        player.getPersistentData().putString(SoulContractItem.TAG_CONTRACT_MOD,
+                member.getPersistentData().getString(SoulContractItem.TAG_CONTRACT_MOD));
         player.setGameMode(GameType.SURVIVAL);
         registerParticipant(player);
+        refreshTeamBalance();
         ContractEvents.syncData(player);
         syncToAllClients();
         return true;
@@ -499,7 +512,9 @@ public final class GameEventManager {
         }
 
         StrongholdEndgameManager.tick(currentLevel, !gamePaused);
-        if (!gamePaused && currentLevel.getGameTime() % 20 == 0) {
+        if (currentLevel.getGameTime() % 20 == 0) {
+            refreshTeamBalance();
+            if (gamePaused) return;
             checkLastTeamStanding();
             if (!gameActive) {
                 return;
