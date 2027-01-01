@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Set;
 
 public final class MineralSales {
-    private static final int SALE_PRICE_MULTIPLIER = 16;
+    private static final int SALE_PRICE_MULTIPLIER = 2;
 
     private MineralSales() {}
 
