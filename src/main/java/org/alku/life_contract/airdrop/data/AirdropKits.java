@@ -39,6 +39,16 @@ final class AirdropKits {
     private static final Gear GRUDGE_AXE = new Gear("spd:grudge_forged_axe", "caerula_arbor:chitin_axe", Items.IRON_AXE);
     private static final Gear THROWING_SPEAR = new Gear("spd:grudge_remains_spear", "spore:infected_spear", Items.TRIDENT);
 
+    private static final Gear CHITIN_SWORD = new Gear("caerula_arbor:chitin_sword", "spd:grudge_forged_sword", Items.IRON_SWORD);
+    private static final Gear CHITIN_SHIELD = new Gear("caerula_arbor:chitin_shield", "spore:shield", Items.SHIELD);
+    private static final Gear BIO_AXE = new Gear("phayriosisreborn:biometal_axe", "spd:grudge_forged_axe", Items.IRON_AXE);
+    private static final Gear BIO_GREATSWORD = new Gear("phayriosisreborn:biometal_greatsword", "spore:greatsword", Items.DIAMOND_SWORD);
+    private static final Gear SICKLE = new Gear("spd:bloodthirst_sickle", "spore:sickle", Items.IRON_SWORD);
+    private static final Gear MAUL = new Gear("spore:maul", "phayriosisreborn:biometal_greatsword", Items.DIAMOND_AXE);
+    private static final Gear CLEAVER = new Gear("spore:cleaver", "caerula_arbor:chitin_axe", Items.IRON_AXE);
+    private static final Gear SALT_VEST = new Gear("spd:salt_crystal_chestplate", "caerula_arbor:chitin_armor_chestplate", Items.IRON_CHESTPLATE);
+    private static final Gear BIO_BOOTS = new Gear("phayriosisreborn:biometal_armor_boots", "spd:salt_crystal_boots", Items.IRON_BOOTS);
+
     private record Loadout(String gun, int reserve, Gear... gear) {
         Loadout(Gear primary, Gear armor, Gear equipment) {
             this(null, 0, primary, armor, equipment);
@@ -64,7 +74,35 @@ final class AirdropKits {
             List.of(new Loadout("m9a4", 17, CRIMSON_SABER, LEGS)),
             // 双人前排与后援：战戟配轻甲；一次性怨骸投矛另配可持续作战的斧头。
             List.of(new Loadout(HALBERD, HELMET, BOOTS), new Loadout("glock_17", 34, VEST)),
-            List.of(new Loadout(GRUDGE_AXE, LEGS, THROWING_SPEAR), new Loadout("m1911", 14, BOOTS))
+            List.of(new Loadout(GRUDGE_AXE, LEGS, THROWING_SPEAR), new Loadout("m1911", 14, BOOTS)),
+
+            // 单人突击：AK 的单发伤害更高，少给一匣；G3 高穿甲，只配轻甲。
+            List.of(new Loadout("ak47", 30, LEGS, BIO_BOOTS)),
+            List.of(new Loadout("aug", 60, HELMET)),
+            List.of(new Loadout("hk_g3", 20, BOOTS)),
+            // 单人近战火力：Vector 射速高，MP7 穿甲强，UMP 以续航和防护见长。
+            List.of(new Loadout("vector45", 60, HELMET)),
+            List.of(new Loadout("hk_mp7a1", 40, BIO_BOOTS)),
+            List.of(new Loadout("ump45", 50, SALT_VEST)),
+            // 单人射手与破门：栓狙只给两轮备弹，半自动霰弹枪比泵动少配弹和甲。
+            List.of(new Loadout("kar98", 8, HELMET, KNIFE)),
+            List.of(new Loadout("m700", 10, BIO_BOOTS)),
+            List.of(new Loadout("m1014", 6, LEGS)),
+            List.of(new Loadout("m1897", 15, SALT_VEST, BOOTS)),
+            // 单人前排：盾剑主防御，嗜血钩镰配轻甲，手枪只留一匣备弹。
+            List.of(new Loadout("cz75", 16, CHITIN_SWORD, CHITIN_SHIELD, HELMET)),
+            List.of(new Loadout("m1911", 7, SICKLE, BIO_BOOTS)),
+
+            // 双人火力组：一把主枪配一把副枪，每人一件护甲。
+            List.of(new Loadout("g36k", 30, BOOTS), new Loadout("cz75", 16, LEGS)),
+            List.of(new Loadout("ump45", 25, HELMET), new Loadout("glock_17", 17, VEST)),
+            List.of(new Loadout("m1866", 15, LEGS), new Loadout("p320", 12, BOOTS)),
+            List.of(new Loadout("m1897", 5, SALT_VEST), new Loadout("m9a4", 17, HELMET)),
+            // 双人混编：重武器前排由手枪掩护，轻装斧手和斩骨刀手搭配短备弹主枪。
+            List.of(new Loadout(MAUL, LEGS, BOOTS), new Loadout("cz75", 32, HELMET)),
+            List.of(new Loadout(BIO_GREATSWORD, HELMET, BIO_BOOTS), new Loadout("p320", 12, LEGS)),
+            List.of(new Loadout(BIO_AXE, SALT_VEST, CHITIN_SHIELD), new Loadout("m1866", 10, BOOTS)),
+            List.of(new Loadout(CLEAVER, HELMET, THROWING_SPEAR), new Loadout("m870", 5, LEGS))
     );
 
     private AirdropKits() {}
