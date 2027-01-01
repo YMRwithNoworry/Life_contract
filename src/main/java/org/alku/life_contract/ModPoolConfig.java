@@ -74,7 +74,7 @@ public final class ModPoolConfig {
     }
 
     public static boolean isAssignableInfectionMod(String modId) {
-        return modId != null && !LEGACY_PHAYRIOSIS_ID.equals(modId);
+        return modId != null && !LEGACY_PHAYRIOSIS_ID.equals(modId) && !"tacz".equals(modId);
     }
 
     public static void addMod(String modId) { setModEnabled(modId, true); }

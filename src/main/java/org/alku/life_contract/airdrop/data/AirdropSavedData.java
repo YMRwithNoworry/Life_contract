@@ -1,5 +1,6 @@
 package org.alku.life_contract.airdrop.data;
 
+import org.alku.life_contract.DisabledItems;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
@@ -82,10 +83,19 @@ public class AirdropSavedData extends SavedData {
     public NonNullList<ItemStack> getRandomPool() {
         // 每个非空自定义池与每套内置方案各占一个抽签名额。
         var custom = lootPools.values().stream()
-                .filter(pool -> pool.stream().anyMatch(stack -> !stack.isEmpty()))
+                .filter(pool -> pool.stream().anyMatch(stack -> !stack.isEmpty() && !DisabledItems.containsTacz(stack)))
                 .toList();
         int choice = java.util.concurrent.ThreadLocalRandom.current().nextInt(custom.size() + AirdropKits.count());
-        return choice < custom.size() ? custom.get(choice) : AirdropKits.create(choice - custom.size());
+        if (choice >= custom.size()) return AirdropKits.create(choice - custom.size());
+
+        // 只过滤实际投放的副本，保留管理员的自定义池原始配置。
+        var source = custom.get(choice);
+        var loot = NonNullList.withSize(source.size(), ItemStack.EMPTY);
+        for (int i = 0; i < source.size(); i++) {
+            ItemStack stack = source.get(i);
+            if (!DisabledItems.containsTacz(stack)) loot.set(i, stack);
+        }
+        return loot;
     }
 
     public void setRange(AABB box) {

@@ -1,8 +1,7 @@
 package org.alku.life_contract.market;
 
-import net.minecraft.core.component.DataComponents;
+import org.alku.life_contract.DisabledItems;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -27,7 +26,7 @@ import java.util.function.Supplier;
  * 分成两部分：
  * <ul>
  *     <li><b>固定商品</b>：写在本类的 {@link #FIXED} 表里，加商品/改价格只改这一张表；</li>
- *     <li><b>动态商品</b>：TaCZ 弹药/手枪/配件、契约模组弹药、羊毛（16 色）、饰品（数据驱动）——
+ *     <li><b>动态商品</b>：契约模组弹药、羊毛（16 色）、饰品（数据驱动）——
  *         这些依赖当前安装的模组与玩家契约，运行时再枚举。</li>
  * </ul>
  * 所有商品都有稳定 id，服务端兑换只认 id（见 {@link BulletShopService#purchase}）。
@@ -129,14 +128,6 @@ public final class ShopCatalog {
                     BulletShopService.getAmmoPrice(), BulletShopService.getAmmoQuantity(), "contract_ammo"));
         }
 
-        // TaCZ 弹药 / 手枪 / 配件（未安装 TaCZ 时列表为空）
-        addTacz(products, BulletShopService.findTaczAmmoStacks(), "AmmoId", "ammo.tacz.",
-                ShopCategory.AMMO, "tacz_ammo", BulletShopService.TACZ_AMMO_PRICE, BulletShopService.TACZ_AMMO_QUANTITY);
-        addTacz(products, BulletShopService.findTaczPistolStacks(), "GunId", "firearm.pistol.",
-                ShopCategory.FIREARM, "pistol", BulletShopService.PISTOL_PRICE, BulletShopService.PISTOL_QUANTITY);
-        addTacz(products, BulletShopService.findTaczAttachmentStacks(), "AttachmentId", "firearm.attachment.",
-                ShopCategory.FIREARM, "attachment", BulletShopService.ATTACHMENT_PRICE, BulletShopService.ATTACHMENT_QUANTITY);
-
         // 饰品与饰品材料（数据驱动）
         for (AccessoryCategory category : AccessoryCategory.values()) {
             List<AccessoryDefinition> definitions = AccessoryCatalog.byCategory(category);
@@ -161,21 +152,12 @@ public final class ShopCatalog {
         }
 
         // 客户端列表和服务端索引共用这一层过滤，动态商品也不能买入后直接回售。
-        products.removeIf(product -> MineralSales.isMineral(product.template()));
+        products.removeIf(product -> !canPurchase(product.template()));
         return List.copyOf(products);
     }
 
-    // TaCZ 的同类商品共用注册物品，必须用枪包中的完整型号区分，不能按名称或列表顺序匹配。
-    private static void addTacz(List<ShopProduct> products, List<ItemStack> stacks, String key, String prefix,
-                                ShopCategory category, String group, int price, int quantity) {
-        for (ItemStack stack : stacks) {
-            var data = stack.get(DataComponents.CUSTOM_DATA);
-            if (data == null) continue;
-            String model = data.copyTag().getString(key);
-            if (model.isBlank() || ResourceLocation.tryParse(model) == null) continue;
-            products.add(new ShopProduct(prefix + model, category, "gui.life_contract.shop.group." + group,
-                    stack, price, quantity, group));
-        }
+    static boolean canPurchase(ItemStack stack) {
+        return !DisabledItems.containsTacz(stack) && !MineralSales.isMineral(stack);
     }
 
     public static Map<String, ShopProduct> indexFor(Player player) {

@@ -8,13 +8,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
-import net.neoforged.fml.ModList;
-import org.alku.life_contract.airdrop.Airdrop;
 
 import java.util.List;
-import java.util.Optional;
 
-/** 每名玩家一行。枪内装弹与备用弹药分开计算，避免双人箱里只有第一把枪能用。 */
 final class AirdropKits {
     private record Gear(String preferred, String alternative, Item fallback) {
         ItemStack create() {
@@ -49,60 +45,56 @@ final class AirdropKits {
     private static final Gear SALT_VEST = new Gear("spd:salt_crystal_chestplate", "caerula_arbor:chitin_armor_chestplate", Items.IRON_CHESTPLATE);
     private static final Gear BIO_BOOTS = new Gear("phayriosisreborn:biometal_armor_boots", "spd:salt_crystal_boots", Items.IRON_BOOTS);
 
-    private record Loadout(String gun, int reserve, Gear... gear) {
-        Loadout(Gear primary, Gear armor, Gear equipment) {
-            this(null, 0, primary, armor, equipment);
-        }
-    }
+    private static final Gear BOW = new Gear("spore:infected_bow", "spore:infected_crossbow", Items.BOW);
+    private static final Gear CROSSBOW = new Gear("spore:infected_crossbow", "spore:infected_bow", Items.CROSSBOW);
+    private static final Gear BOOMERANG = new Gear("spore:boomerang", "spd:grudge_remains_spear", Items.TRIDENT);
+    private static final Gear SCYTHE = new Gear("spore:scythe", "spd:bloodthirst_sickle", Items.DIAMOND_SWORD);
+    private static final Gear BIO_SWORD = new Gear("phayriosisreborn:biometal_sword", "spore:saber", Items.IRON_SWORD);
+    private static final Gear CHITIN_AXE = new Gear("caerula_arbor:chitin_axe", "spore:cleaver", Items.IRON_AXE);
+
+    private record Loadout(Gear weapon, Gear... equipment) {}
 
     private static final List<List<Loadout>> KITS = List.of(
-            // 单人：自动武器按射速配弹，精确射手和霰弹枪按单发威力限制备弹。
-            List.of(new Loadout("m4a1", 60, HELMET, BOOTS)),
-            List.of(new Loadout("m16a1", 40, LEGS, KNIFE)),
-            List.of(new Loadout("hk_mp5a5", 90, VEST, BOOTS)),
-            List.of(new Loadout("sks_tactical", 30, HELMET, KNIFE)),
-            List.of(new Loadout("m870", 15, VEST, HELMET)),
-            // 近战：强力副武器配低穿甲手枪。
-            List.of(new Loadout("glock_17", 34, RAPIER, LEGS, BOOTS)),
-            // 双人：每人一件防具，两把枪分别配弹，避免一次发放两套主力步枪。
-            List.of(new Loadout("m16a1", 20, BOOTS), new Loadout("glock_17", 17, VEST)),
-            List.of(new Loadout("hk_mp5a5", 30, HELMET), new Loadout("m1911", 14, LEGS)),
-            List.of(new Loadout("m9a4", 34, VEST), new Loadout("glock_17", 17, BOOTS, SWORD)),
-            // 单人近战：大剑重击、半血以上增伤的配剑、加速追击的军刀，副枪只给一匣备弹。
-            List.of(new Loadout("glock_17", 17, GREAT_SWORD, BOOTS)),
-            List.of(new Loadout("m1911", 7, AEGIR, HELMET)),
-            List.of(new Loadout("m9a4", 17, CRIMSON_SABER, LEGS)),
-            // 双人前排与后援：战戟配轻甲；一次性怨骸投矛另配可持续作战的斧头。
-            List.of(new Loadout(HALBERD, HELMET, BOOTS), new Loadout("glock_17", 34, VEST)),
-            List.of(new Loadout(GRUDGE_AXE, LEGS, THROWING_SPEAR), new Loadout("m1911", 14, BOOTS)),
+            // 单人重武器：只搭配一件护甲，不再额外配盾。
+            List.of(new Loadout(GREAT_SWORD, LEGS)),
+            List.of(new Loadout(BIO_GREATSWORD, HELMET)),
+            List.of(new Loadout(HALBERD, BIO_BOOTS)),
+            List.of(new Loadout(MAUL, HELMET)),
+            List.of(new Loadout(SCYTHE, LEGS)),
+            List.of(new Loadout(AEGIR, BOOTS)),
+            List.of(new Loadout(CRIMSON_SABER, HELMET)),
+            // 单人近战：轻武器以护甲、盾牌或投掷武器弥补攻击距离。
+            List.of(new Loadout(RAPIER, LEGS, BOOTS)),
+            List.of(new Loadout(CHITIN_SWORD, CHITIN_SHIELD, VEST)),
+            List.of(new Loadout(BIO_SWORD, SALT_VEST, BIO_BOOTS)),
+            List.of(new Loadout(SWORD, HELMET, CHITIN_SHIELD)),
+            List.of(new Loadout(GRUDGE_AXE, LEGS, THROWING_SPEAR)),
+            List.of(new Loadout(CHITIN_AXE, SALT_VEST, CHITIN_SHIELD)),
+            List.of(new Loadout(BIO_AXE, HELMET, BOOMERANG)),
+            List.of(new Loadout(SICKLE, VEST)),
+            List.of(new Loadout(CLEAVER, BOOTS, THROWING_SPEAR)),
+            List.of(new Loadout(KNIFE, VEST, LEGS, BOOMERANG)),
+            // 单人射手：携带近战副武器时减少防护。
+            List.of(new Loadout(BOW, VEST)),
+            List.of(new Loadout(BOW, KNIFE, BOOTS)),
+            List.of(new Loadout(CROSSBOW, LEGS)),
+            List.of(new Loadout(CROSSBOW, KNIFE, HELMET)),
 
-            // 单人突击：AK 的单发伤害更高，少给一匣；G3 高穿甲，只配轻甲。
-            List.of(new Loadout("ak47", 30, LEGS, BIO_BOOTS)),
-            List.of(new Loadout("aug", 60, HELMET)),
-            List.of(new Loadout("hk_g3", 20, BOOTS)),
-            // 单人近战火力：Vector 射速高，MP7 穿甲强，UMP 以续航和防护见长。
-            List.of(new Loadout("vector45", 60, HELMET)),
-            List.of(new Loadout("hk_mp7a1", 40, BIO_BOOTS)),
-            List.of(new Loadout("ump45", 50, SALT_VEST)),
-            // 单人射手与破门：栓狙只给两轮备弹，半自动霰弹枪比泵动少配弹和甲。
-            List.of(new Loadout("kar98", 8, HELMET, KNIFE)),
-            List.of(new Loadout("m700", 10, BIO_BOOTS)),
-            List.of(new Loadout("m1014", 6, LEGS)),
-            List.of(new Loadout("m1897", 15, SALT_VEST, BOOTS)),
-            // 单人前排：盾剑主防御，嗜血钩镰配轻甲，手枪只留一匣备弹。
-            List.of(new Loadout("cz75", 16, CHITIN_SWORD, CHITIN_SHIELD, HELMET)),
-            List.of(new Loadout("m1911", 7, SICKLE, BIO_BOOTS)),
-
-            // 双人火力组：一把主枪配一把副枪，每人一件护甲。
-            List.of(new Loadout("g36k", 30, BOOTS), new Loadout("cz75", 16, LEGS)),
-            List.of(new Loadout("ump45", 25, HELMET), new Loadout("glock_17", 17, VEST)),
-            List.of(new Loadout("m1866", 15, LEGS), new Loadout("p320", 12, BOOTS)),
-            List.of(new Loadout("m1897", 5, SALT_VEST), new Loadout("m9a4", 17, HELMET)),
-            // 双人混编：重武器前排由手枪掩护，轻装斧手和斩骨刀手搭配短备弹主枪。
-            List.of(new Loadout(MAUL, LEGS, BOOTS), new Loadout("cz75", 32, HELMET)),
-            List.of(new Loadout(BIO_GREATSWORD, HELMET, BIO_BOOTS), new Loadout("p320", 12, LEGS)),
-            List.of(new Loadout(BIO_AXE, SALT_VEST, CHITIN_SHIELD), new Loadout("m1866", 10, BOOTS)),
-            List.of(new Loadout(CLEAVER, HELMET, THROWING_SPEAR), new Loadout("m870", 5, LEGS))
+            // 双人：每人一件护甲，重武器搭配轻装队友。
+            List.of(new Loadout(HALBERD, BOOTS), new Loadout(CHITIN_SWORD, HELMET)),
+            List.of(new Loadout(MAUL, HELMET), new Loadout(KNIFE, SALT_VEST)),
+            List.of(new Loadout(BIO_GREATSWORD, BOOTS), new Loadout(CHITIN_AXE, HELMET)),
+            List.of(new Loadout(AEGIR, HELMET), new Loadout(BIO_SWORD, BOOTS)),
+            List.of(new Loadout(SICKLE, BOOTS), new Loadout(GRUDGE_AXE, HELMET)),
+            List.of(new Loadout(CLEAVER, LEGS), new Loadout(KNIFE, HELMET, BOOMERANG)),
+            List.of(new Loadout(RAPIER, HELMET), new Loadout(SWORD, BOOTS)),
+            // 双人远近配合：每箱最多一把弓弩，投矛手始终有常规武器。
+            List.of(new Loadout(CHITIN_SWORD, LEGS), new Loadout(BOW, BOOTS)),
+            List.of(new Loadout(BIO_AXE, HELMET), new Loadout(CROSSBOW, BOOTS)),
+            List.of(new Loadout(BIO_SWORD, HELMET), new Loadout(BOW, BIO_BOOTS)),
+            List.of(new Loadout(SWORD, BOOTS), new Loadout(CROSSBOW, HELMET)),
+            List.of(new Loadout(CHITIN_AXE, HELMET), new Loadout(KNIFE, VEST, THROWING_SPEAR)),
+            List.of(new Loadout(GRUDGE_AXE, BOOTS), new Loadout(CHITIN_SWORD, LEGS, THROWING_SPEAR))
     );
 
     private AirdropKits() {}
@@ -118,71 +110,17 @@ final class AirdropKits {
         for (int i = 0; i < kit.size(); i++) {
             Loadout loadout = kit.get(i);
             int row = solo ? 9 : i * 18;
-            int gearStart = row;
-            if (loadout.gun() != null) {
-                Weapon weapon = weaponFor(loadout);
-                items.set(row, weapon.gun());
-                int slot = row + 1;
-                ItemStack reserve = weapon.reserve();
-                gearStart = row + 7 - loadout.gear().length;
-                while (!reserve.isEmpty() && slot < gearStart) {
-                    items.set(slot++, reserve.split(Math.min(64, reserve.getMaxStackSize())));
-                }
+            int slot = row;
+            items.set(slot++, loadout.weapon().create());
+            if (loadout.weapon() == BOW || loadout.weapon() == CROSSBOW) {
+                items.set(slot++, new ItemStack(Items.ARROW, solo ? 24 : 12));
             }
-            for (Gear gear : loadout.gear()) {
-                items.set(gearStart++, gear.create());
+            for (Gear gear : loadout.equipment()) {
+                items.set(slot++, gear.create());
             }
             items.set(row + 7, new ItemStack(Items.COOKED_BEEF, solo ? 8 : 4));
             items.set(row + 8, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
         }
         return items;
-    }
-
-    private record Weapon(ItemStack gun, ItemStack reserve) {}
-
-    private static Weapon weaponFor(Loadout loadout) {
-        if (ModList.get().isLoaded("tacz")) {
-            try {
-                Weapon weapon = buildTaczWeapon(loadout);
-                if (weapon != null) return weapon;
-            } catch (ReflectiveOperationException | LinkageError e) {
-                Airdrop.LOGGER.warn("Failed to build TaCZ airdrop weapon {}", loadout.gun(), e);
-            }
-        }
-        return new Weapon(new ItemStack(Items.BOW), new ItemStack(Items.ARROW, 16));
-    }
-
-    // TaCZ 是可选模组。读取服务端当前枪包的口径、弹容与射击模式，按其 API 构造完整物品。
-    private static Weapon buildTaczWeapon(Loadout loadout) throws ReflectiveOperationException {
-        Class<?> api = Class.forName("com.tacz.guns.api.TimelessAPI");
-        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("tacz", loadout.gun());
-        Optional<?> index = (Optional<?>) api.getMethod("getCommonGunIndex", ResourceLocation.class).invoke(null, id);
-        if (index.isEmpty()) return null;
-
-        Object gunIndex = index.get();
-        Object data = gunIndex.getClass().getMethod("getGunData").invoke(gunIndex);
-        Class<?> type = data.getClass();
-        ResourceLocation ammoId = (ResourceLocation) type.getMethod("getAmmoId").invoke(data);
-        int capacity = (int) type.getMethod("getAmmoAmount").invoke(data);
-        List<?> modes = (List<?>) type.getMethod("getFireModeSet").invoke(data);
-        if (ammoId == null || capacity < 1 || modes.isEmpty()) return null;
-        Optional<?> ammoIndex = (Optional<?>) api.getMethod("getCommonAmmoIndex", ResourceLocation.class).invoke(null, ammoId);
-        if (ammoIndex.isEmpty()) return null;
-
-        Class<?> guns = Class.forName("com.tacz.guns.api.item.builder.GunItemBuilder");
-        Object builder = guns.getMethod("create").invoke(null);
-        guns.getMethod("setId", ResourceLocation.class).invoke(builder, id);
-        guns.getMethod("setFireMode", modes.getFirst().getClass()).invoke(builder, modes.getFirst());
-        // 所选型号均为闭膛或手动枪机，膛内一发计入首匣总数。
-        guns.getMethod("setAmmoInBarrel", boolean.class).invoke(builder, true);
-        guns.getMethod("setAmmoCount", int.class).invoke(builder, capacity - 1);
-        ItemStack gun = (ItemStack) guns.getMethod("build").invoke(builder);
-
-        Class<?> ammo = Class.forName("com.tacz.guns.api.item.builder.AmmoItemBuilder");
-        Object ammoBuilder = ammo.getMethod("create").invoke(null);
-        ammo.getMethod("setId", ResourceLocation.class).invoke(ammoBuilder, ammoId);
-        ItemStack cartridge = (ItemStack) ammo.getMethod("build").invoke(ammoBuilder);
-        if (gun.isEmpty() || cartridge.isEmpty()) return null;
-        return new Weapon(gun, cartridge.copyWithCount(loadout.reserve()));
     }
 }

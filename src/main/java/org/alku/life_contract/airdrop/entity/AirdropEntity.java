@@ -1,5 +1,6 @@
 package org.alku.life_contract.airdrop.entity;
 
+import org.alku.life_contract.DisabledItems;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -162,6 +163,7 @@ public class AirdropEntity extends Entity implements MenuProvider, Container {
             this.setClaimed(tag.getBoolean("Claimed"));
         }
         ContainerHelper.loadAllItems(tag, this.inventory, this.level().registryAccess());
+        inventory.replaceAll(stack -> DisabledItems.containsTacz(stack) ? ItemStack.EMPTY : stack);
     }
 
     @Override
@@ -194,6 +196,11 @@ public class AirdropEntity extends Entity implements MenuProvider, Container {
     @Override
     public ItemStack removeItemNoUpdate(int slot) {
         return ContainerHelper.takeItem(inventory, slot);
+    }
+
+    @Override
+    public boolean canPlaceItem(int slot, ItemStack stack) {
+        return !DisabledItems.containsTacz(stack);
     }
 
     @Override

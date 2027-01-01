@@ -13,10 +13,8 @@ public enum ShopCategory {
     GEAR("gear"),
     /** 药水、箭、金苹果等战斗辅助。 */
     COMBAT("combat"),
-    /** 子弹：TaCZ 弹药与契约模组弹药。 */
+    /** 契约模组弹药。 */
     AMMO("ammo"),
-    /** 枪械与配件（仅 TaCZ）。 */
-    FIREARM("firearm"),
     /** 饰品与饰品材料。 */
     ACCESSORY("accessory"),
     /** 信号枪、稀有材料等。 */

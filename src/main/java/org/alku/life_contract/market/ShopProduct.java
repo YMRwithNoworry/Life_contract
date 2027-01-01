@@ -21,7 +21,7 @@ import java.util.Map;
  * @param id             稳定 id（界面、脚本、以后的配置文件都用它）
  * @param category       一级分类（界面顶部的分类标签）
  * @param sectionKey     分类内部的二级分组标题语言键，可为 {@code null}（不分组）
- * @param template       发放模板（保留物品组件：TaCZ 弹种、药水效果等）
+ * @param template       发放模板（保留物品组件：药水效果等）
  * @param price          单份价格（升华）
  * @param quantity       单份数量
  * @param descriptionKey 一句话用途说明的语言键

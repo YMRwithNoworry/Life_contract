@@ -52,7 +52,7 @@ requireText(network, "ShopFeedbackPayload.STREAM_CODEC", "feedback payload regis
 requireText(network, "SublimationShopUIHolder.showFeedback(payload)", "feedback client handler");
 
 // 3) 商品模型：分类 + 二级分组 + 说明键
-for (const id of ["survival", "gear", "combat", "ammo", "firearm", "accessory", "special"]) {
+for (const id of ["survival", "gear", "combat", "ammo", "accessory", "special"]) {
     requireText(category, '("' + id + '")', "shop category " + id);
 }
 requireText(product, "public record ShopProduct(String id, ShopCategory category, String sectionKey, ItemStack template,",
@@ -84,15 +84,17 @@ for (const [needle, priceFragment, label] of priceChecks) {
     }
 }
 
-// 5) TaCZ 仍然只能走反射（没有编译期依赖），羊毛走原版标签
-requireText(service, 'Class.forName(TACZ_AMMO_ITEM_CLASS)', "reflective tacz lookup");
-requireText(service, 'getMethod("fillItemCategory").invoke(null)', "reflective creative tab fill");
-requireText(service, "catch (Throwable", "reflection failure fallback");
-requireText(service, "attachmentTypeClass.getEnumConstants()", "attachment type enum walk");
+// 5) 屏蔽禁用模组的商品、旧空投池及枪械分类。
+const kits = read("src/main/java/org/alku/life_contract/airdrop/data/AirdropKits.java");
+const pools = read("src/main/java/org/alku/life_contract/airdrop/data/AirdropSavedData.java");
+forbidText(kits.toLowerCase(), "tacz", "built-in airdrops");
+forbidText(service + catalog, "findTacz", "gun pack enumeration");
+forbidText(category, "FIREARM", "firearm tab");
+requireText(catalog, "!DisabledItems.containsTacz(stack)", "catalog item filter");
+requireText(service, "!ShopCatalog.canPurchase(product.template())", "server purchase filter");
+requireText(pools, "!DisabledItems.containsTacz(stack)", "custom airdrop filter");
 requireText(service, "BuiltInRegistries.ITEM.getTagOrEmpty(ItemTags.WOOL)", "wool tag lookup");
 requireText(catalog, "BulletShopService.findWoolStacks()", "wool products");
-requireText(catalog, "BulletShopService.findTaczPistolStacks()", "pistol products");
-requireText(catalog, "BulletShopService.findTaczAttachmentStacks()", "attachment products");
 requireText(catalog, "BulletShopService.findContractAmmoStacks(player)", "contract ammo products");
 requireText(catalog, "AccessoryCatalog.byCategory(category)", "accessory products");
 
@@ -141,7 +143,7 @@ for (const lang of ["zh_cn", "en_us"]) {
     }
 }
 
-const categoryKeys = ["survival", "gear", "combat", "ammo", "firearm", "accessory", "special"]
+const categoryKeys = ["survival", "gear", "combat", "ammo", "accessory", "special"]
         .map((id) => "gui.life_contract.shop.category." + id);
 const groupKeys = [
     "gui.life_contract.shop.group.supply",
@@ -150,9 +152,6 @@ const groupKeys = [
     "gui.life_contract.shop.group.special",
     "gui.life_contract.shop.group.wool",
     "gui.life_contract.shop.group.contract_ammo",
-    "gui.life_contract.shop.group.tacz_ammo",
-    "gui.life_contract.shop.group.pistol",
-    "gui.life_contract.shop.group.attachment",
     "gui.life_contract.shop.group.accessory.pendant",
     "gui.life_contract.shop.group.accessory.ring",
     "gui.life_contract.shop.group.accessory.charm",
@@ -184,15 +183,12 @@ const uiKeys = [
     "gui.life_contract.shop.reason.survival",
     "gui.life_contract.shop.reason.shrink",
     "gui.life_contract.shop.section.supply",
-    "gui.life_contract.shop.section.tacz_ammo",
     "gui.life_contract.shop.section.contract_ammo",
-    "gui.life_contract.shop.section.attachment",
-    "gui.life_contract.shop.section.pistol",
     "gui.life_contract.shop.section.wool",
 ];
 
 // 商品说明键：固定表里每条 Entry 的最后一个字符串就是 desc
-const descSlugs = new Set(["wool", "contract_ammo", "tacz_ammo", "pistol", "attachment", "accessory"]);
+const descSlugs = new Set(["wool", "contract_ammo", "accessory"]);
 for (const chunk of catalog.split("new Entry(").slice(1)) {
     const end = chunk.indexOf("),");
     if (end < 0) continue;
