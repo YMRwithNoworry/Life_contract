@@ -45,12 +45,14 @@ public final class XaeroBorderOverlayRenderer {
                 processor.getMinimapZoom() * scale / 2, Math.sin(yaw), Math.cos(yaw),
                 centerX, centerY, (size / 2.0 - 2) * scale, shape == 1);
 
-        var border = mc.level.getWorldBorder();
-        double next = BorderStatusHUD.predictedSize();
-        drawBorder(graphics, view, border.getCenterX(), border.getCenterZ(), border.getSize(), 0xFFFF493F,
-                next > 0 ? 3 : 0);
-        if (next > 0 && Math.abs(next - border.getSize()) > 0.1) {
-            drawBorder(graphics, view, border.getCenterX(), border.getCenterZ(), next, 0xFF45F6DD, 12);
+        if (mc.level.dimension() == Level.OVERWORLD) {
+            var border = mc.level.getWorldBorder();
+            double next = BorderStatusHUD.predictedSize();
+            drawBorder(graphics, view, border.getCenterX(), border.getCenterZ(), border.getSize(), 0xFFFF493F,
+                    next > 0 ? 3 : 0);
+            if (next > 0 && Math.abs(next - border.getSize()) > 0.1) {
+                drawBorder(graphics, view, border.getCenterX(), border.getCenterZ(), next, 0xFF45F6DD, 12);
+            }
         }
 
         var drops = AirdropTrackClientHandler.getTarget().drops();

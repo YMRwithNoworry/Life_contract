@@ -30,15 +30,15 @@ requireText(modClass, "PLAYER_BLOCK_BREAK_SPEED);", "block break speed attribute
 requireText(modClass, "modEventBus.addListener(ModEvents::onEntityAttributeModification)",
   "attribute modification listener registration");
 
-requireText(damage, "public static final float NON_PLAYER_DAMAGE_MULTIPLIER = 0.4F;",
-  "non-player damage multiplier");
-requireText(damage, "event.setNewDamage(event.getNewDamage() * NON_PLAYER_DAMAGE_MULTIPLIER);",
-  "non-player damage scaling");
+requireText(damage, "public static final float ENVIRONMENT_DAMAGE_MULTIPLIER = 0.4F;",
+  "environment damage multiplier");
+requireText(damage, "event.setNewDamage(event.getNewDamage() * ENVIRONMENT_DAMAGE_MULTIPLIER);",
+  "environment damage scaling");
 
 requireText(damage, "blockTaczDamage(LivingIncomingDamageEvent event)", "disabled damage source");
 requireText(damage, '"tacz".equals(key.location().getNamespace())', "blocked damage type");
 requireText(damage, "BuiltInRegistries.ENTITY_TYPE.getKey(direct.getType())", "projectile registry check");
 requireText(damage, "event.setCanceled(true)", "cancel disabled damage");
-requireText(damage, "source.getEntity() instanceof Player", "ordinary PvP exemption");
+requireText(damage, "source.getEntity() instanceof LivingEntity", "full damage from mobs and players");
 
 console.log("Player health and gun damage verification passed.");

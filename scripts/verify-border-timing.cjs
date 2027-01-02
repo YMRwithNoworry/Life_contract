@@ -33,4 +33,11 @@ requireText(
 );
 requireText("worldBorder.lerpSizeBetween(worldBorder.getSize(), boundedTargetSize", "smooth lerp");
 
-console.log("Border timing verification passed (30s smooth shrink, 10% per 3 minutes).");
+requireText("FINAL_COUNTDOWN_TICKS = 120 * 20", "two-minute countdown");
+requireText("FINAL_SHRINK_TICKS = 30 * 20", "last 30 seconds");
+requireText("FINAL_SIZE = 40.0D", "20-block radius");
+requireText("inFinalCountdown() ? FINAL_SIZE", "final border preview");
+if (!/if \(finalTicksLeft == FINAL_SHRINK_TICKS\)\s*\{\s*StrongholdEndgameManager\.activatePortal\(\);\s*performShrink\(FINAL_SIZE\);/.test(borderManager)) {
+  throw new Error("Portal opening and final shrink must start together");
+}
+console.log("Regular and two-team border timing verification passed.");

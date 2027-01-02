@@ -102,6 +102,13 @@ public class ContractEvents {
         syncData(event.getEntity());
         
         if (!event.getEntity().level().isClientSide && event.getEntity() instanceof ServerPlayer serverPlayer) {
+            // 旧存档可能保存了原版的 20 点基础值。只补齐基础值，保留契约和装备修饰器。
+            var health = serverPlayer.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+            if (health != null && health.getBaseValue() < Life_contract.ModEvents.PLAYER_MAX_HEALTH) {
+                boolean full = serverPlayer.getHealth() >= serverPlayer.getMaxHealth();
+                health.setBaseValue(Life_contract.ModEvents.PLAYER_MAX_HEALTH);
+                if (full) serverPlayer.setHealth(serverPlayer.getMaxHealth());
+            }
             serverPlayer.getPersistentData().remove("LifeContractLives");
             TutorialPayload.offerFirstVisit(serverPlayer);
             GameEventManager.handleLateJoinPlayer(serverPlayer);

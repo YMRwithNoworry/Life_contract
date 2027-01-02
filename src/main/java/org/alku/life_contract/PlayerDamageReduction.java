@@ -3,6 +3,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -11,8 +12,8 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 @EventBusSubscriber(modid = Life_contract.MODID, bus = EventBusSubscriber.Bus.GAME)
 public class PlayerDamageReduction {
 
-    /** 其他非玩家来源伤害的倍率。 */
-    public static final float NON_PLAYER_DAMAGE_MULTIPLIER = 0.4F;
+    /** 环境伤害的倍率。 */
+    public static final float ENVIRONMENT_DAMAGE_MULTIPLIER = 0.4F;
 
     // 兼容仍加载 TaCZ 的整合包，拦截枪包弹丸和直接伤害类型。
     @SubscribeEvent
@@ -37,10 +38,10 @@ public class PlayerDamageReduction {
 
         DamageSource source = event.getSource();
 
-        if (source.getEntity() instanceof Player) {
+        if (source.getEntity() instanceof LivingEntity || source.getDirectEntity() instanceof LivingEntity) {
             return;
         }
 
-        event.setNewDamage(event.getNewDamage() * NON_PLAYER_DAMAGE_MULTIPLIER);
+        event.setNewDamage(event.getNewDamage() * ENVIRONMENT_DAMAGE_MULTIPLIER);
     }
 }

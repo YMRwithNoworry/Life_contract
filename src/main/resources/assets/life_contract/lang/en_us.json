@@ -119,7 +119,7 @@
   "gui.life_contract.tutorial.events.after": "Regen II",
   "gui.life_contract.tutorial.events.result": "Inside you restore health and hunger.",
   "gui.life_contract.tutorial.end.title": "Enter the End",
-  "gui.life_contract.tutorial.end.body": "Follow the portal coordinates on the left. Dig stairs down with blocks and torches. The portal opens when the border is under 50 blocks wide.",
+  "gui.life_contract.tutorial.end.body": "Follow the portal coordinates on the left. Dig stairs down with blocks and torches. Two teams left starts a two-minute countdown. In the last 30 seconds the portal opens and the border shrinks to 40×40 around it.",
   "gui.life_contract.tutorial.end.action": "Enter the open portal",
   "gui.life_contract.tutorial.end.before": "Portal",
   "gui.life_contract.tutorial.end.after": "End boss",

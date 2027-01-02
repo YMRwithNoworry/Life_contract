@@ -305,8 +305,8 @@ public final class StrongholdEndgameManager {
         }
     }
 
-    private static void activatePortal() {
-        if (activeLevel == null || portalCenter == null || portalFrames.size() != 12) {
+    public static void activatePortal() {
+        if (portalActivated || activeLevel == null || portalCenter == null || portalFrames.size() != 12) {
             return;
         }
 
@@ -329,51 +329,49 @@ public final class StrongholdEndgameManager {
         activeLevel.playSound(null, portalCenter, SoundEvents.END_PORTAL_SPAWN,
                 SoundSource.BLOCKS, 1.5F, 1.0F);
         activeLevel.getServer().getPlayerList().broadcastSystemMessage(
-                Component.literal("§5[终局] §f边界已小于 §e50×50§f，最后一颗末影之眼已补齐，末地传送门现已开启！"),
+                Component.literal("§5[终局] §f最后一颗末影之眼已补齐，末地传送门现已开启！"),
                 false);
     }
 
     @SubscribeEvent
     public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)
-                || !Level.END.equals(event.getTo())) {
-            return;
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        ServerLevel destination = player.serverLevel();
+        if (isUnbounded(destination)) {
+            clearDimensionBorder(destination);
+            player.connection.send(new ClientboundInitializeBorderPacket(destination.getWorldBorder()));
         }
-        ServerLevel endLevel = player.serverLevel();
-        clearEndBorder(endLevel);
-        suppressVanillaDragonFight(endLevel);
-        initializeEndEncounter(endLevel);
+        if (!Level.END.equals(event.getTo())) return;
+        suppressVanillaDragonFight(destination);
+        initializeEndEncounter(destination);
         if (endBossBar != null) {
             endBossBar.addPlayer(player);
         }
     }
 
-    /**
-     * 末地不使用世界边界：尺寸还原为原版上限，玩家在末地永远不会被判出圈。
-     * <p>
-     * 主世界边界是以开局玩家为中心的，而原版在建维度时给主世界边界挂了一个
-     * {@code BorderChangeListener.DelegateBorderChangeListener}，会把主世界边界的
-     * <b>中心与尺寸同步到其它维度</b>：主世界每缩一次圈，末地就会被套上同一个圈，
-     * 玩家一进末地（末地主岛在 0,0）就落在边界外。
-     * <p>
-     * 所以这里在末地每个 tick 检查一次，一旦被同步过来就立刻还原成"无边界"
-     * （中心 0,0、尺寸取原版上限 {@link WorldBorder#MAX_SIZE}）并重发边界包，
-     * 让末地里的战斗完全不受缩圈影响。
-     */
-    private static void clearEndBorder(ServerLevel endLevel) {
-        WorldBorder border = endLevel.getWorldBorder();
-        boolean centered = Math.abs(border.getCenterX()) < 1.0E-4D
-                && Math.abs(border.getCenterZ()) < 1.0E-4D;
-        boolean unbounded = Math.abs(border.getSize() - WorldBorder.MAX_SIZE) < 1.0D;
-        if (centered && unbounded) {
+    public static boolean isUnbounded(Level level) {
+        return level.dimension() == Level.END || level.dimension() == Level.NETHER;
+    }
+
+    // DelegateBorderChangeListener 会把主世界中心和缩圈动画同步到其他维度。
+    private static void clearDimensionBorder(Level level) {
+        WorldBorder border = level.getWorldBorder();
+        if (border.getCenterX() == 0 && border.getCenterZ() == 0
+                && border.getSize() == WorldBorder.MAX_SIZE && border.getLerpTarget() == WorldBorder.MAX_SIZE) {
             return;
         }
-
-        border.setCenter(0.0D, 0.0D);
+        border.setCenter(0, 0);
         border.setSize(WorldBorder.MAX_SIZE);
-        for (ServerPlayer player : endLevel.players()) {
-            player.connection.send(new ClientboundInitializeBorderPacket(border));
+        if (level instanceof ServerLevel serverLevel) {
+            for (ServerPlayer player : serverLevel.players()) {
+                player.connection.send(new ClientboundInitializeBorderPacket(border));
+            }
         }
+    }
+
+    @SubscribeEvent
+    public static void beforeLevelTick(LevelTickEvent.Pre event) {
+        if (isUnbounded(event.getLevel())) clearDimensionBorder(event.getLevel());
     }
 
     private static void suppressVanillaDragonFight(ServerLevel endLevel) {
@@ -421,32 +419,19 @@ public final class StrongholdEndgameManager {
     public static void onLevelTick(LevelTickEvent.Post event) {
         long perfStart = PerfProfiler.begin();
         try {
-            if (event.getLevel() instanceof ServerLevel level && Level.END.equals(level.dimension())) {
-                clearEndBorder(level);
-            }
             tickEndBoss(event);
         } finally {
             PerfProfiler.end("EndBoss.levelTick", perfStart);
         }
     }
 
-    /**
-     * 每 tick 的最后一道保险：把末地边界再清一次。
-     * <p>
-     * 主世界边界是在 {@code GameEventManager} 的 {@code ServerTickEvent.Post} 里被改成"要塞中心"的，
-     * 原版的 {@code DelegateBorderChangeListener} 会同步那一刻<b>立刻</b>把末地边界也改掉，
-     * 并且把 {@code ClientboundSetBorder*} 包发出去 —— 于是这一 tick 客户端收到的<b>最后一包</b>是错的：
-     * 末地里的玩家会看到自己被套上了主世界的圈。
-     * <p>
-     * 这里用 {@link EventPriority#LOWEST} 挂在所有 level tick 与主世界边界更新之后，
-     * 保证"末地无边界"的 {@code ClientboundInitializeBorderPacket} 是本 tick 的最后一包。
-     */
+    // 在主世界本 tick 的所有边界变更之后同步，避免跨维度玩家看到主世界的圈。
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onServerTick(ServerTickEvent.Post event) {
-        ServerLevel endLevel = event.getServer().getLevel(Level.END);
-        if (endLevel != null) {
-            clearEndBorder(endLevel);
-        }
+        ServerLevel nether = event.getServer().getLevel(Level.NETHER);
+        ServerLevel end = event.getServer().getLevel(Level.END);
+        if (nether != null) clearDimensionBorder(nether);
+        if (end != null) clearDimensionBorder(end);
     }
 
     private static void tickEndBoss(LevelTickEvent.Post event) {

@@ -121,6 +121,7 @@ public final class GameEventManager {
         BorderManager.startGameBorder(gameLevel, borderCenterX, borderCenterZ);
         relocateParticipantsInsideBorder(gameLevel, centerX, centerZ, borderCenter);
         WorldEventManager.startGame(gameLevel);
+        checkLastTeamStanding();
         org.alku.life_contract.WaypointSync.broadcast();
         syncToAllClients();
         int borderSize = (int) BorderManager.GAME_BORDER_INITIAL_SIZE;
@@ -235,6 +236,7 @@ public final class GameEventManager {
     public static void pauseGame() {
         if (gameActive && !gamePaused && currentLevel != null) {
             gamePaused = true;
+            BorderManager.pauseFinalCountdown(true);
             pausedTick = currentLevel.getGameTime();
             syncToAllClients();
         }
@@ -244,6 +246,7 @@ public final class GameEventManager {
         if (gameActive && gamePaused && currentLevel != null) {
             gameStartTick += currentLevel.getGameTime() - pausedTick;
             gamePaused = false;
+            BorderManager.pauseFinalCountdown(false);
             pausedTick = 0;
             syncToAllClients();
         }
@@ -383,8 +386,7 @@ public final class GameEventManager {
     }
 
     private static void checkLastTeamStanding() {
-        if (initialTeamCount < 2 || currentLevel == null
-                || currentLevel.getGameTime() - gameStartTick < 100L) {
+        if (initialTeamCount < 2 || currentLevel == null) {
             return;
         }
 
@@ -399,7 +401,17 @@ public final class GameEventManager {
                 .filter(entry -> gamePlayerActive.getOrDefault(entry.getKey(), false))
                 .map(Map.Entry::getValue)
                 .collect(Collectors.toSet());
-        if (activeTeams.size() == 1) {
+        if (activeTeams.size() == 2 && BorderManager.beginFinalCountdown()) {
+            Component title = Component.literal("§6§l还有两分钟");
+            Component subtitle = Component.literal("仅剩两队！最后 30 秒开启末地门，缩至 40×40");
+            for (ServerPlayer player : currentLevel.getServer().getPlayerList().getPlayers()) {
+                player.connection.send(new ClientboundSetTitlesAnimationPacket(10, 100, 20));
+                player.connection.send(new ClientboundSetTitleTextPacket(title));
+                player.connection.send(new ClientboundSetSubtitleTextPacket(subtitle));
+                player.sendSystemMessage(Component.literal("§6[决赛圈] 还有两分钟！§f最后 30 秒开启末地传送门，主世界边界将缩至传送门周围 20 格。"));
+            }
+        }
+        if (activeTeams.size() == 1 && currentLevel.getGameTime() - gameStartTick >= 100L) {
             declareLastStandingTeam(activeTeams.iterator().next());
         }
     }
@@ -512,7 +524,7 @@ public final class GameEventManager {
             return;
         }
 
-        StrongholdEndgameManager.tick(currentLevel, !gamePaused);
+        StrongholdEndgameManager.tick(currentLevel, !gamePaused && !BorderManager.inFinalCountdown());
         if (currentLevel.getGameTime() % 20 == 0) {
             refreshTeamBalance();
             if (gamePaused) return;

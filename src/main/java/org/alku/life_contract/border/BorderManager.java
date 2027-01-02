@@ -17,6 +17,7 @@ import net.neoforged.fml.common.Mod;
 
 import org.alku.life_contract.Life_contract;
 import org.alku.life_contract.PerfProfiler;
+import org.alku.life_contract.endgame.StrongholdEndgameManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +39,10 @@ public class BorderManager {
      */
     private static final long GAME_BORDER_SHRINK_DURATION_MILLIS = 30_000L;
     
+    private static final int FINAL_COUNTDOWN_TICKS = 120 * 20;
+    private static final int FINAL_SHRINK_TICKS = 30 * 20;
+    private static final double FINAL_SIZE = 40.0D;
+
     public static class BorderData {
         private final ServerLevel level;
         private double centerX;
@@ -88,7 +93,7 @@ public class BorderManager {
         }
         
         public double getDistanceToBorder(Vec3 pos) {
-            double halfSize = currentSize / 2;
+            double halfSize = getCurrentSize() / 2;
             double dx = Math.max(Math.abs(pos.x - centerX) - halfSize, 0);
             double dz = Math.max(Math.abs(pos.z - centerZ) - halfSize, 0);
             return Math.sqrt(dx * dx + dz * dz);
@@ -96,6 +101,7 @@ public class BorderManager {
         
         public void updateSize(double newSize) {
             this.currentSize = Math.max(10, newSize);
+            this.targetSize = currentSize;
             applyToLevel();
         }
 
@@ -123,6 +129,8 @@ public class BorderManager {
         private long startTick;
         private boolean running;
         private int shrinkCount;
+        private int finalTicksLeft = -1;
+        private boolean paused;
         
         public ShrinkTask(BorderData border, int intervalSeconds, double shrinkPercentage, int totalDurationSeconds) {
             this.border = border;
@@ -140,7 +148,19 @@ public class BorderManager {
         }
         
         public void tick(long currentTick) {
-            if (!running) return;
+            if (!running || paused) return;
+            if (finalTicksLeft >= 0) {
+                if (finalTicksLeft == 0) return;
+                finalTicksLeft--;
+                if (finalTicksLeft == FINAL_SHRINK_TICKS) {
+                    StrongholdEndgameManager.activatePortal();
+                    performShrink(FINAL_SIZE);
+                } else if (finalTicksLeft == 0) {
+                    border.updateSize(FINAL_SIZE);
+                    shrinkBossBar.setVisible(false);
+                }
+                return;
+            }
             
             long elapsedTicks = currentTick - startTick;
             long elapsedSeconds = elapsedTicks / 20;
@@ -152,14 +172,12 @@ public class BorderManager {
             
             long ticksSinceLastShrink = currentTick - lastShrinkTick;
             if (ticksSinceLastShrink >= intervalSeconds * 20) {
-                performShrink();
+                performShrink(border.getCurrentSize() * (1 - shrinkPercentage / 100.0));
                 lastShrinkTick = currentTick;
             }
         }
         
-        private void performShrink() {
-            double currentSize = border.getCurrentSize();
-            double newSize = currentSize * (1 - shrinkPercentage / 100.0);
+        private void performShrink(double newSize) {
             border.transitionSize(newSize, GAME_BORDER_SHRINK_DURATION_MILLIS);
             shrinkCount++;
             
@@ -206,6 +224,7 @@ public class BorderManager {
     }
     
     public static boolean createBorder(ServerLevel level, double centerX, double centerZ, double size) {
+        if (StrongholdEndgameManager.isUnbounded(level)) return false;
         stopShrink();
         currentBorder = new BorderData(level, centerX, centerZ, size);
         currentBorder.applyToLevel();
@@ -229,6 +248,7 @@ public class BorderManager {
         }
         
         shrinkTask = new ShrinkTask(currentBorder, intervalSeconds, shrinkPercentage, totalDurationSeconds);
+        shrinkBossBar.setVisible(true);
         shrinkTask.start(currentBorder.getLevel().getGameTime());
         for (ServerPlayer player : currentBorder.getLevel().players()) {
             shrinkBossBar.addPlayer(player);
@@ -238,6 +258,35 @@ public class BorderManager {
         return true;
     }
     
+    public static boolean inFinalCountdown() {
+        return isShrinking() && shrinkTask.finalTicksLeft >= 0;
+    }
+
+    public static boolean beginFinalCountdown() {
+        if (!isShrinking() || inFinalCountdown()) return false;
+        shrinkTask.finalTicksLeft = FINAL_COUNTDOWN_TICKS;
+        // 停下可能还在进行的常规缩圈，直到倒计时进入最后 30 秒。
+        currentBorder.updateSize(currentBorder.getCurrentSize());
+        updateShrinkBossBar(currentBorder.getLevel().getGameTime());
+        for (ServerPlayer player : currentBorder.getLevel().players()) {
+            syncPlayerBorderStatus(player);
+        }
+        return true;
+    }
+
+    public static void pauseFinalCountdown(boolean paused) {
+        if (!inFinalCountdown()) return;
+        shrinkTask.paused = paused;
+        int remaining = shrinkTask.finalTicksLeft;
+        if (remaining > 0 && remaining <= FINAL_SHRINK_TICKS) {
+            if (paused) {
+                currentBorder.updateSize(currentBorder.getCurrentSize());
+            } else {
+                currentBorder.transitionSize(FINAL_SIZE, remaining * 50L);
+            }
+        }
+    }
+
     public static void stopShrink() {
         if (shrinkTask != null) {
             shrinkTask.stop();
@@ -273,7 +322,7 @@ public class BorderManager {
         }
 
         net.minecraft.world.level.border.WorldBorder worldBorder = currentBorder.getLevel().getWorldBorder();
-        double predictedSize = Math.max(10.0D,
+        double predictedSize = inFinalCountdown() ? FINAL_SIZE : Math.max(10.0D,
                 currentBorder.getTargetSize() * (1.0D - shrinkTask.getShrinkPercentage() / 100.0D));
         double halfSize = predictedSize / 2.0D;
         double centerX = worldBorder.getCenterX();
@@ -310,6 +359,14 @@ public class BorderManager {
 
     private static void updateShrinkBossBar(long currentTick) {
         if (shrinkTask == null || !shrinkTask.isRunning()) return;
+        if (inFinalCountdown()) {
+            int ticks = shrinkTask.finalTicksLeft;
+            int secondsLeft = (ticks + 19) / 20;
+            String phase = ticks > FINAL_SHRINK_TICKS ? "决赛圈倒计时" : "末地门已开，决赛圈收缩中";
+            shrinkBossBar.setName(Component.literal(String.format("%s %d:%02d", phase, secondsLeft / 60, secondsLeft % 60)));
+            shrinkBossBar.setProgress((float) ticks / FINAL_COUNTDOWN_TICKS);
+            return;
+        }
         int remaining = shrinkTask.getSecondsUntilNextShrink(currentTick);
         int minutes = remaining / 60;
         int seconds = remaining % 60;
