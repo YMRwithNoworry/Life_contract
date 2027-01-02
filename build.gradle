@@ -76,10 +76,9 @@ def xaeroLib = tasks.register('extractXaeroLib', Sync) {
 
 dependencies {
     implementation 'me.shedaniel.cloth:cloth-config-neoforge:15.0.140'
-    compileOnly 'com.lowdragmc.ldlib2:ldlib2-neoforge-1.21.1:2.2.41'
-    runtimeOnly 'com.lowdragmc.ldlib2:ldlib2-neoforge-1.21.1:2.2.41'
-    compileOnly 'maven.modrinth:gzevkJbM:mc1.21.1-2.2.7-neoforge'
-    runtimeOnly 'maven.modrinth:gzevkJbM:mc1.21.1-2.2.7-neoforge'
+    implementation 'com.lowdragmc.ldlib2:ldlib2-neoforge-1.21.1:2.2.54.a:all'
+    implementation 'com.lowdragmc.photon:photon-neoforge-1.21.1:3.0.0'
+    runtimeOnly 'com.lowdragmc.kilagraph:kilagraph-neoforge-1.21.1:21.1.0.22'
     xaeroMinimap 'maven.modrinth:xaeros-minimap:Q1tuMQBB'
     compileOnly files(configurations.xaeroMinimap)
     compileOnly files(xaeroLib).asFileTree.matching { include '**/*.jar' }
